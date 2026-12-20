@@ -6,6 +6,8 @@ name: Create Release and Publish
 on:
     push:
         branches: [main]
+    # Lets the Dependabot auto-merge job start a release: its GITHUB_TOKEN merge does not fire `push`.
+    workflow_dispatch:
 
 permissions:
     contents: write
