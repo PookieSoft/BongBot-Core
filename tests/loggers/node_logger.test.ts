@@ -1,11 +1,24 @@
+import path from 'path';
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 import type { Mock, MockInstance } from 'vitest';
 
-const mockCurrentDateISO = '2024-01-15';
+const MOCK_CURRENT_DATE_ISO = '2024-01-15';
+
+const mockRun = vi.fn();
+const mockPrepare = vi.fn(() => ({ run: mockRun }));
+const mockExec = vi.fn();
+const mockClose = vi.fn();
+const MockDatabaseSync: Mock = vi.fn(function () {
+    return { prepare: mockPrepare, exec: mockExec, close: mockClose };
+});
+
+vi.doMock('node:sqlite', () => ({
+    DatabaseSync: MockDatabaseSync,
+}));
 
 vi.doMock('../../src/helpers/utilities.js', () => ({
     default: {
-        getCurrentDateISO: vi.fn(() => mockCurrentDateISO),
+        getCurrentDateISO: vi.fn(() => MOCK_CURRENT_DATE_ISO),
         formatLocalDateTime: vi.fn(),
     },
 }));
@@ -19,27 +32,10 @@ vi.doMock('fs/promises', () => ({
 
 describe('NodeLogger', () => {
     let NodeLogger: typeof import('../../src/loggers/node_logger.js').default;
-    let mockDb: any;
-    let mockRun: Mock;
-    let mockPrepare: Mock;
     let consoleLogSpy: MockInstance<typeof console.log>;
 
     beforeEach(async () => {
         vi.clearAllMocks();
-
-        // @ts-ignore
-        mockRun = globalThis.__mockBetterSqliteRun;
-        // @ts-ignore
-        mockPrepare = globalThis.__mockBetterSqlitePrepare;
-        // @ts-ignore
-        mockDb = globalThis.__mockBetterSqliteDb;
-
-        mockRun.mockReset();
-        mockPrepare.mockReset();
-        mockDb.exec.mockReset();
-        mockDb.close.mockReset();
-        mockPrepare.mockReturnValue({ run: mockRun });
-
         consoleLogSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
 
         vi.resetModules();
@@ -52,9 +48,16 @@ describe('NodeLogger', () => {
     });
 
     describe('constructor', () => {
-        it('should open a database at a path named after the current date', () => {
+        it('should open a node:sqlite database at a path named after the current date', () => {
             new NodeLogger();
-            expect(mockDb.exec).toHaveBeenCalledWith(expect.stringContaining('CREATE TABLE IF NOT EXISTS logs'));
+            expect(MockDatabaseSync).toHaveBeenCalledWith(
+                path.join(process.cwd(), 'logs', `${MOCK_CURRENT_DATE_ISO}.db`)
+            );
+        });
+
+        it('should create the logs table and prepare the insert statement', () => {
+            new NodeLogger();
+            expect(mockExec).toHaveBeenCalledWith(expect.stringContaining('CREATE TABLE IF NOT EXISTS logs'));
             expect(mockPrepare).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO logs'));
         });
 
@@ -62,8 +65,23 @@ describe('NodeLogger', () => {
             new NodeLogger();
             expect(consoleLogSpy).toHaveBeenCalledWith(
                 'Initializing NodeLogger with DB path:',
-                expect.stringContaining(`${mockCurrentDateISO}.db`)
+                expect.stringContaining(`${MOCK_CURRENT_DATE_ISO}.db`)
             );
+        });
+    });
+
+    describe('logging', () => {
+        it('should write log entries through the node:sqlite statement', () => {
+            const logger = new NodeLogger();
+            vi.spyOn(console, 'info').mockImplementation(() => {});
+            logger.info('hello');
+            expect(mockRun).toHaveBeenCalledWith('hello', null, 'INFO', process.env.SESSION_ID, null);
+        });
+
+        it('should close the node:sqlite database', () => {
+            const logger = new NodeLogger();
+            logger.close();
+            expect(mockClose).toHaveBeenCalled();
         });
     });
 });
