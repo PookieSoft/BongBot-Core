@@ -18,6 +18,7 @@ import crypto from 'crypto';
 
 /** Discord JSON error codes (see discord.js `RESTJSONErrorCodes`). */
 const UNKNOWN_MESSAGE = 10008;
+const MISSING_PERMISSIONS = 50013;
 
 type BotEventHandler = (bot: ExtendedClient, additionalFunctions: string[], ...args: any[]) => Promise<void>;
 
@@ -235,6 +236,14 @@ async function deleteDeploymentMessage(bot: ExtendedClient, message: Message): P
     } catch (err) {
         if ((err as DiscordError).code === UNKNOWN_MESSAGE) {
             bot.logger.info(`Deployment message ${message.id} was already deleted`);
+            return;
+        }
+        if ((err as DiscordError).code === MISSING_PERMISSIONS) {
+            bot.logger.error(
+                new Error(
+                    `Could not delete deployment message ${message.id}: the bot is missing the Manage Messages permission`
+                )
+            );
             return;
         }
         bot.logger.error(new Error(`Failed to delete deployment message ${message.id}: ${(err as Error).message}`));

@@ -726,6 +726,21 @@ describe('startups', () => {
             expect(mockChannel.send).toHaveBeenCalled();
         });
 
+        test('should name the Manage Messages permission when a deletion is refused (Missing Permissions)', async () => {
+            const refusedMessage = buildDeploymentMessage(
+                'msg-refused',
+                vi.fn<any>().mockRejectedValue(buildDiscordError(50013, 'Missing Permissions'))
+            );
+            mockChannel.messages.fetch.mockResolvedValueOnce(createMockCollection([['msg-refused', refusedMessage]]));
+
+            await triggerEvent('clientReady');
+
+            expect(mockLoggerError).toHaveBeenCalledWith(
+                expect.objectContaining({ message: expect.stringMatching(/msg-refused.*Manage Messages/) })
+            );
+            expect(mockChannel.send).toHaveBeenCalled();
+        });
+
         test('should warn and continue when message deletion fails (missing permissions)', async () => {
             mockChannel.messages.fetch.mockRejectedValueOnce(new Error('Missing Permissions'));
 
