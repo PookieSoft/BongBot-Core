@@ -36,8 +36,7 @@
         "discord.js": "^14.26.4"
     },
     "dependencies": {
-        "ipaddr.js": "^2.5.0",
-        "source-map-support": "^0.5.21"
+        "ipaddr.js": "^2.5.0"
     },
     "devDependencies": {
         "@types/node": "^26.6.5",

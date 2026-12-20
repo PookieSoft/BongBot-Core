@@ -1,6 +1,12 @@
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 import type { MockInstance } from 'vitest';
 
+let sourceMapSupportLoaded = false;
+vi.doMock('source-map-support/register.js', () => {
+    sourceMapSupportLoaded = true;
+    return {};
+});
+
 const mockCurrentDateISO = '2024-01-15';
 
 vi.doMock('../../src/helpers/utilities.js', () => ({
@@ -82,6 +88,12 @@ describe('BunLogger', () => {
                 'Initializing BunLogger with DB path:',
                 expect.stringContaining(`${mockCurrentDateISO}.db`)
             );
+        });
+    });
+
+    describe('module imports', () => {
+        it('should not load source-map-support', () => {
+            expect(sourceMapSupportLoaded).toBe(false);
         });
     });
 });

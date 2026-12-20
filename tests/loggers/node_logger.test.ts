@@ -2,6 +2,12 @@ import path from 'path';
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 import type { Mock, MockInstance } from 'vitest';
 
+let sourceMapSupportLoaded = false;
+vi.doMock('source-map-support/register.js', () => {
+    sourceMapSupportLoaded = true;
+    return {};
+});
+
 const MOCK_CURRENT_DATE_ISO = '2024-01-15';
 
 const mockRun = vi.fn();
@@ -82,6 +88,12 @@ describe('NodeLogger', () => {
             const logger = new NodeLogger();
             logger.close();
             expect(mockClose).toHaveBeenCalled();
+        });
+    });
+
+    describe('module imports', () => {
+        it('should not load source-map-support', () => {
+            expect(sourceMapSupportLoaded).toBe(false);
         });
     });
 });

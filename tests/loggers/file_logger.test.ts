@@ -1,6 +1,12 @@
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 import type { MockInstance } from 'vitest';
 
+let sourceMapSupportLoaded = false;
+vi.doMock('source-map-support/register.js', () => {
+    sourceMapSupportLoaded = true;
+    return {};
+});
+
 const mockFormattedDateTime = '1/15/2024 10:30:00 AM';
 
 vi.doMock('../../src/helpers/utilities.js', () => ({
@@ -258,6 +264,12 @@ describe('FileLogger', () => {
             logger.info('Test message');
 
             expect(consoleErrorSpy).toHaveBeenCalledWith('Failed to append to log file:', expect.any(Error));
+        });
+    });
+
+    describe('module imports', () => {
+        it('should not load source-map-support', () => {
+            expect(sourceMapSupportLoaded).toBe(false);
         });
     });
 });

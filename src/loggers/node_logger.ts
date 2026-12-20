@@ -1,6 +1,5 @@
 import path from 'path';
 import { DatabaseSync } from 'node:sqlite';
-import 'source-map-support/register.js';
 import Utilities from '../helpers/utilities.js';
 import { SqliteLogger } from './sqlite_logger.js';
 

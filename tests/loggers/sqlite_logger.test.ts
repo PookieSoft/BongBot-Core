@@ -2,6 +2,12 @@ import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 import type { Mock, MockInstance } from 'vitest';
 import type { SqliteLogger } from '../../src/loggers/sqlite_logger.js';
 
+let sourceMapSupportLoaded = false;
+vi.doMock('source-map-support/register.js', () => {
+    sourceMapSupportLoaded = true;
+    return {};
+});
+
 const mockCurrentDateISO = '2024-01-15';
 const mockFormattedDateTime = '1/15/2024 10:30:00 AM';
 
@@ -290,6 +296,12 @@ describe('SqliteLogger', () => {
             await new Promise((resolve) => setTimeout(resolve, 10));
 
             expect(consoleErrorSpy).toHaveBeenCalledWith('Failed to log to legacy file:', expect.any(Error));
+        });
+    });
+
+    describe('module imports', () => {
+        it('should not load source-map-support', () => {
+            expect(sourceMapSupportLoaded).toBe(false);
         });
     });
 });
