@@ -17,6 +17,9 @@ import { buildUnknownError } from '../helpers/error_builder.js';
 import { getRepoInfoFromAPI, generateCard } from '../helpers/info_card.js';
 import crypto from 'crypto';
 
+/** How many old deployment cards are deleted at once, to stay clear of Discord's rate limits. */
+const DELETE_CONCURRENCY = 5;
+
 /** Discord JSON error codes (see discord.js `RESTJSONErrorCodes`). */
 const UNKNOWN_MESSAGE = 10008;
 const MISSING_ACCESS = 50001;
@@ -211,7 +214,7 @@ const postDeploymentMessage = async (bot: ExtendedClient) => {
     if (!channel || !channel.isTextBased()) return;
     if (!('send' in channel && typeof channel.send === 'function')) return;
     const previousCards = await fetchPreviousDeploymentCards(bot, channel);
-    await Promise.all(previousCards.map((m) => deleteDeploymentMessage(bot, m)));
+    await runWithConcurrency(previousCards, DELETE_CONCURRENCY, (m) => deleteDeploymentMessage(bot, m));
     // Send the composed embed to the channel.
     const card = await generateCard(bot);
     await channel.send({ embeds: [card] });
@@ -245,6 +248,16 @@ async function fetchPreviousDeploymentCards(bot: ExtendedClient, channel: TextBa
         );
         return [];
     }
+}
+
+async function runWithConcurrency<T>(items: T[], limit: number, worker: (item: T) => Promise<void>): Promise<void> {
+    const queue = [...items];
+    const runNext = async (): Promise<void> => {
+        for (let item = queue.shift(); item !== undefined; item = queue.shift()) {
+            await worker(item);
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(limit, queue.length) }, runNext));
 }
 
 async function deleteDeploymentMessage(bot: ExtendedClient, message: Message): Promise<void> {

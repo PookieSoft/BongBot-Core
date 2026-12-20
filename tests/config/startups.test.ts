@@ -741,6 +741,26 @@ describe('startups', () => {
             expect(mockChannel.send).toHaveBeenCalled();
         });
 
+        test('should run at most 5 deletions at once and still delete every old card', async () => {
+            let inFlight = 0;
+            let maxInFlight = 0;
+            const slowDelete = () =>
+                vi.fn<any>(async () => {
+                    inFlight++;
+                    maxInFlight = Math.max(maxInFlight, inFlight);
+                    await new Promise((resolve) => setTimeout(resolve, 0));
+                    inFlight--;
+                });
+            const messages = Array.from({ length: 12 }, (_, i) => buildDeploymentMessage(`msg-${i}`, slowDelete()));
+            mockChannel.messages.fetch.mockResolvedValueOnce(createMockCollection(messages.map((m) => [m.id, m])));
+
+            await triggerEvent('clientReady');
+
+            expect(maxInFlight).toBe(5);
+            for (const message of messages) expect(message.delete).toHaveBeenCalledTimes(1);
+            expect(mockChannel.send).toHaveBeenCalled();
+        });
+
         test('should warn and continue when message deletion fails (missing permissions)', async () => {
             mockChannel.messages.fetch.mockRejectedValueOnce(new Error('Missing Permissions'));
 
