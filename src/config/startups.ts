@@ -16,6 +16,9 @@ import { buildUnknownError } from '../helpers/error_builder.js';
 import { getRepoInfoFromAPI, generateCard } from '../helpers/info_card.js';
 import crypto from 'crypto';
 
+/** Discord JSON error codes (see discord.js `RESTJSONErrorCodes`). */
+const UNKNOWN_MESSAGE = 10008;
+
 type BotEventHandler = (bot: ExtendedClient, additionalFunctions: string[], ...args: any[]) => Promise<void>;
 
 const handlerMap: Map<string, BotEventHandler> = new Map([
@@ -230,6 +233,10 @@ async function deleteDeploymentMessage(bot: ExtendedClient, message: Message): P
     try {
         await message.delete();
     } catch (err) {
+        if ((err as DiscordError).code === UNKNOWN_MESSAGE) {
+            bot.logger.info(`Deployment message ${message.id} was already deleted`);
+            return;
+        }
         bot.logger.error(new Error(`Failed to delete deployment message ${message.id}: ${(err as Error).message}`));
     }
 }
@@ -266,6 +273,11 @@ export function commandBuilder(bot: ExtendedClient, commandsArray: Command[]): A
         commands.push(command.data.toJSON());
     }
     return commands;
+}
+
+/** The parts of a discord.js `DiscordAPIError` this file reads. */
+interface DiscordError extends Error {
+    code?: number | string;
 }
 
 /**

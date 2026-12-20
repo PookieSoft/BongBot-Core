@@ -180,6 +180,11 @@ function buildDeploymentMessage(id: string, deleteFn: any) {
     };
 }
 
+// ── Helper: a discord.js DiscordAPIError-like error ───────────────────────────
+function buildDiscordError(code: number, message: string) {
+    return Object.assign(new Error(message), { code });
+}
+
 // ── Import the module under test (after all mocks are registered) ──────────────
 const { basicStart, startWithHandlers, startWithFunctions, startBot, commandBuilder } =
     await import('../../src/config/startups.js');
@@ -704,6 +709,20 @@ describe('startups', () => {
                 expect.objectContaining({ message: expect.stringMatching(/msg-fail.*Boom/) })
             );
             expect(okMessage.delete).toHaveBeenCalledTimes(1);
+            expect(mockChannel.send).toHaveBeenCalled();
+        });
+
+        test('should log info, not an error, when a message was already deleted (Unknown Message)', async () => {
+            const goneMessage = buildDeploymentMessage(
+                'msg-gone',
+                vi.fn<any>().mockRejectedValue(buildDiscordError(10008, 'Unknown Message'))
+            );
+            mockChannel.messages.fetch.mockResolvedValueOnce(createMockCollection([['msg-gone', goneMessage]]));
+
+            await triggerEvent('clientReady');
+
+            expect(mockLoggerError).not.toHaveBeenCalled();
+            expect(mockLoggerInfo).toHaveBeenCalledWith(expect.stringMatching(/msg-gone.*already deleted/));
             expect(mockChannel.send).toHaveBeenCalled();
         });
 
