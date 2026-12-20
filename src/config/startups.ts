@@ -215,7 +215,7 @@ const postDeploymentMessage = async (bot: ExtendedClient) => {
                         embed.description?.includes(bot!.deploymentInfo.repo)
                 )
         );
-        await Promise.allSettled(botMessages.map((m) => m.delete()));
+        await Promise.all(botMessages.map((m) => deleteDeploymentMessage(bot, m)));
     } catch (err: any) {
         console.warn(
             `Warning: Could not delete messages. The bot might be missing 'Manage Messages' permissions. Error: ${err.message}`
@@ -225,6 +225,14 @@ const postDeploymentMessage = async (bot: ExtendedClient) => {
     const card = await generateCard(bot);
     await channel.send({ embeds: [card] });
 };
+
+async function deleteDeploymentMessage(bot: ExtendedClient, message: Message): Promise<void> {
+    try {
+        await message.delete();
+    } catch (err) {
+        bot.logger.error(new Error(`Failed to delete deployment message ${message.id}: ${(err as Error).message}`));
+    }
+}
 
 /**
  * Registers an array of {@link Command} objects onto a bot and returns the

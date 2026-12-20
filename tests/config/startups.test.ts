@@ -35,7 +35,8 @@ vi.doMock('../../src/config/index.js', () => ({
 
 // ── Mock logging service ───────────────────────────────────────────────────────
 const mockLoggerError = vi.fn();
-const mockLogger = { error: mockLoggerError };
+const mockLoggerInfo = vi.fn();
+const mockLogger = { error: mockLoggerError, info: mockLoggerInfo };
 vi.doMock('../../src/services/logging_service.js', () => ({
     default: {
         // LOGGER is the default import; LOGGER.default is passed to ExtendedClient
@@ -166,6 +167,16 @@ function createMockCollection(entries: [string, any][]) {
             const filtered = values.filter(fn);
             return { map: (fn2: (v: any) => any) => filtered.map(fn2) };
         },
+    };
+}
+
+// ── Helper: a previous deployment card posted by the bot ──────────────────────
+function buildDeploymentMessage(id: string, deleteFn: any) {
+    return {
+        id,
+        author: { id: 'bot-user-id' },
+        embeds: [{ title: 'TestRepo', description: '' }],
+        delete: deleteFn,
     };
 }
 
@@ -674,6 +685,26 @@ describe('startups', () => {
 
             await triggerEvent('clientReady');
             expect(mockDelete).not.toHaveBeenCalled();
+        });
+
+        test('should log the message id and error when a deletion is rejected', async () => {
+            const failingMessage = buildDeploymentMessage('msg-fail', vi.fn<any>().mockRejectedValue(new Error('Boom')));
+            const okMessage = buildDeploymentMessage('msg-ok', vi.fn<any>().mockResolvedValue(undefined));
+            mockChannel.messages.fetch.mockResolvedValueOnce(
+                createMockCollection([
+                    ['msg-fail', failingMessage],
+                    ['msg-ok', okMessage],
+                ])
+            );
+
+            await triggerEvent('clientReady');
+
+            expect(mockLoggerError).toHaveBeenCalledTimes(1);
+            expect(mockLoggerError).toHaveBeenCalledWith(
+                expect.objectContaining({ message: expect.stringMatching(/msg-fail.*Boom/) })
+            );
+            expect(okMessage.delete).toHaveBeenCalledTimes(1);
+            expect(mockChannel.send).toHaveBeenCalled();
         });
 
         test('should warn and continue when message deletion fails (missing permissions)', async () => {
