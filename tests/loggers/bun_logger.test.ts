@@ -1,41 +1,48 @@
-import { jest, describe, it, expect, beforeEach, afterEach } from '@jest/globals';
+import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
+import type { MockInstance } from 'vitest';
+
+let sourceMapSupportLoaded = false;
+vi.doMock('source-map-support/register.js', () => {
+    sourceMapSupportLoaded = true;
+    return {};
+});
 
 const mockCurrentDateISO = '2024-01-15';
 
-jest.unstable_mockModule('../../src/helpers/utilities.js', () => ({
+vi.doMock('../../src/helpers/utilities.js', () => ({
     default: {
-        getCurrentDateISO: jest.fn(() => mockCurrentDateISO),
-        formatLocalDateTime: jest.fn(),
+        getCurrentDateISO: vi.fn(() => mockCurrentDateISO),
+        formatLocalDateTime: vi.fn(),
     },
 }));
 
-jest.unstable_mockModule('fs/promises', () => ({
-    default: { access: jest.fn(), writeFile: jest.fn(), appendFile: jest.fn() },
-    access: jest.fn(),
-    writeFile: jest.fn(),
-    appendFile: jest.fn(),
+vi.doMock('fs/promises', () => ({
+    default: { access: vi.fn(), writeFile: vi.fn(), appendFile: vi.fn() },
+    access: vi.fn(),
+    writeFile: vi.fn(),
+    appendFile: vi.fn(),
 }));
 
-const mockBunRun = jest.fn();
-const mockBunPrepare = jest.fn(() => ({ run: mockBunRun }));
-const mockBunExec = jest.fn();
-const mockBunClose = jest.fn();
-const MockBunDatabase = jest.fn(() => ({
+const mockBunRun = vi.fn();
+const mockBunPrepare = vi.fn(() => ({ run: mockBunRun }));
+const mockBunExec = vi.fn();
+const mockBunClose = vi.fn();
+const MockBunDatabase = vi.fn(() => ({
     prepare: mockBunPrepare,
     exec: mockBunExec,
     close: mockBunClose,
 }));
 
-jest.unstable_mockModule('bun:sqlite', () => ({
+vi.doMock('bun:sqlite', () => ({
     Database: MockBunDatabase,
 }));
 
 describe('BunLogger', () => {
     let BunLogger: typeof import('../../src/loggers/bun_logger.js').default;
-    let consoleLogSpy: jest.SpiedFunction<typeof console.log>;
+    let consoleLogSpy: MockInstance<typeof console.log>;
 
     beforeEach(async () => {
-        jest.clearAllMocks();
+        vi.clearAllMocks();
 
         mockBunRun.mockReset();
         mockBunPrepare.mockReset();
@@ -44,21 +51,23 @@ describe('BunLogger', () => {
         MockBunDatabase.mockReset();
 
         mockBunPrepare.mockReturnValue({ run: mockBunRun });
-        MockBunDatabase.mockImplementation(() => ({
-            prepare: mockBunPrepare,
-            exec: mockBunExec,
-            close: mockBunClose,
-        }));
+        MockBunDatabase.mockImplementation(function () {
+            return {
+                prepare: mockBunPrepare,
+                exec: mockBunExec,
+                close: mockBunClose,
+            };
+        });
 
-        consoleLogSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
+        consoleLogSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
 
-        jest.resetModules();
+        vi.resetModules();
         const module = await import('../../src/loggers/bun_logger.js');
         BunLogger = module.default;
     });
 
     afterEach(() => {
-        jest.restoreAllMocks();
+        vi.restoreAllMocks();
     });
 
     describe('constructor', () => {
@@ -79,6 +88,12 @@ describe('BunLogger', () => {
                 'Initializing BunLogger with DB path:',
                 expect.stringContaining(`${mockCurrentDateISO}.db`)
             );
+        });
+    });
+
+    describe('module imports', () => {
+        it('should not load source-map-support', () => {
+            expect(sourceMapSupportLoaded).toBe(false);
         });
     });
 });

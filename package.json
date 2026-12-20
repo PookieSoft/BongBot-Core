@@ -28,7 +28,7 @@
     ],
     "scripts": {
         "build": "tsc && node -e \"import('fs').then(f=>f.cpSync('src/responses','dist/responses',{recursive:true,force:true}))\"",
-        "test": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --json --coverage --outputFile=report.json --passWithNoTests --silent",
+        "test": "vitest run --coverage",
         "postinstall": "npm run build || true",
         "_postinstall_note": "TODO: Remove postinstall once all dependent repos have migrated to @pookiesoft/bongbot-core from GitHub Packages"
     },
@@ -36,25 +36,18 @@
         "discord.js": "^14.26.4"
     },
     "dependencies": {
-        "better-sqlite3": "^13.0.3",
-        "ipaddr.js": "^2.5.0",
-        "source-map-support": "^0.5.21"
+        "ipaddr.js": "^2.5.0"
     },
     "devDependencies": {
-        "@swc/core": "^1.16.20",
-        "@swc/jest": "^0.2.39",
-        "@types/better-sqlite3": "^9.6.0",
-        "@types/jest": "^30.0.0",
         "@types/node": "^26.6.5",
-        "better-sqlite3": "^13.0.3",
+        "@vitest/coverage-v8": "^5.1.2",
         "bun-types": "^1.4.4",
-        "cross-env": "^10.1.0",
-        "jest": "^30.5.2",
-        "jest-junit": "^17.0.0",
         "msw": "^3.0.3",
         "prettier": "^3.9.10",
-        "ts-jest-resolver": "^2.0.1",
-        "ts-node": "^10.9.2",
-        "typescript": "^7.0.2"
+        "typescript": "^7.0.2",
+        "vitest": "^5.1.2"
+    },
+    "engines": {
+        "node": ">=24.0.0"
     }
 }

@@ -1,10 +1,10 @@
-import { jest, describe, test, expect, beforeEach, afterEach } from '@jest/globals';
+import { vi, describe, test, expect, beforeEach, afterEach } from 'vitest';
 import { SlashCommandBuilder } from 'discord.js';
 import { Command } from '../../src/config/startups.js';
 
 // ── Mock crypto ────────────────────────────────────────────────────────────────
-const mockRandomUUID = jest.fn().mockReturnValue('test-session-uuid');
-jest.unstable_mockModule('crypto', () => ({
+const mockRandomUUID = vi.fn().mockReturnValue('test-session-uuid');
+vi.doMock('crypto', () => ({
     default: { randomUUID: mockRandomUUID },
     randomUUID: mockRandomUUID,
 }));
@@ -21,22 +21,22 @@ class MockSlashCommandBuilder {
     }
 }
 
-jest.unstable_mockModule('discord.js', () => ({
+vi.doMock('discord.js', () => ({
     GatewayIntentBits: { Guilds: 1, GuildMessages: 512, MessageContent: 32768 },
     MessageFlags: { Loading: 64, Ephemeral: 64 },
     SlashCommandBuilder: MockSlashCommandBuilder,
 }));
 
 // ── Mock ./index.js (validateRequiredConfig) ───────────────────────────────────
-const mockValidateRequiredConfig = jest.fn();
-jest.unstable_mockModule('../../src/config/index.js', () => ({
+const mockValidateRequiredConfig = vi.fn();
+vi.doMock('../../src/config/index.js', () => ({
     validateRequiredConfig: mockValidateRequiredConfig,
 }));
 
 // ── Mock logging service ───────────────────────────────────────────────────────
-const mockLoggerError = jest.fn();
+const mockLoggerError = vi.fn();
 const mockLogger = { error: mockLoggerError };
-jest.unstable_mockModule('../../src/services/logging_service.js', () => ({
+vi.doMock('../../src/services/logging_service.js', () => ({
     default: {
         // LOGGER is the default import; LOGGER.default is passed to ExtendedClient
         default: mockLogger,
@@ -44,17 +44,17 @@ jest.unstable_mockModule('../../src/services/logging_service.js', () => ({
 }));
 
 // ── Mock error_builder ─────────────────────────────────────────────────────────
-const mockBuildUnknownError = jest.fn<any>().mockResolvedValue({
+const mockBuildUnknownError = vi.fn<any>().mockResolvedValue({
     embeds: [{ title: 'Unexpected error' }],
     flags: 64,
     isError: true,
 });
-jest.unstable_mockModule('../../src/helpers/error_builder.js', () => ({
+vi.doMock('../../src/helpers/error_builder.js', () => ({
     buildUnknownError: mockBuildUnknownError,
 }));
 
 // ── Mock info_card ─────────────────────────────────────────────────────────────
-const mockGetRepoInfoFromAPI = jest.fn<any>().mockResolvedValue({
+const mockGetRepoInfoFromAPI = vi.fn<any>().mockResolvedValue({
     repoUrl: 'https://github.com/TestOwner/TestRepo',
     owner: 'TestOwner',
     repo: 'TestRepo',
@@ -64,8 +64,8 @@ const mockGetRepoInfoFromAPI = jest.fn<any>().mockResolvedValue({
     commitMessage: 'Initial commit',
     tag: 'v1.0.0',
 });
-const mockGenerateCard = jest.fn<any>().mockResolvedValue({ title: 'TestRepo Info' });
-jest.unstable_mockModule('../../src/helpers/info_card.js', () => ({
+const mockGenerateCard = vi.fn<any>().mockResolvedValue({ title: 'TestRepo Info' });
+vi.doMock('../../src/helpers/info_card.js', () => ({
     getRepoInfoFromAPI: mockGetRepoInfoFromAPI,
     generateCard: mockGenerateCard,
 }));
@@ -75,9 +75,11 @@ jest.unstable_mockModule('../../src/helpers/info_card.js', () => ({
 let capturedEventHandlers: Map<string, Function>;
 let mockBotInstance: any;
 
-const MockExtendedClientCtor = jest.fn(() => mockBotInstance);
+const MockExtendedClientCtor = vi.fn(function () {
+    return mockBotInstance;
+});
 
-jest.unstable_mockModule('../../src/extended_client.js', () => ({
+vi.doMock('../../src/extended_client.js', () => ({
     ExtendedClient: MockExtendedClientCtor,
 }));
 
@@ -90,22 +92,22 @@ function buildMockBot() {
         logger: mockLogger,
         user: {
             id: 'bot-user-id',
-            displayAvatarURL: jest.fn(() => 'http://example.com/avatar.png'),
+            displayAvatarURL: vi.fn(() => 'http://example.com/avatar.png'),
         },
         application: {
-            commands: { set: jest.fn<any>().mockResolvedValue(undefined) },
+            commands: { set: vi.fn<any>().mockResolvedValue(undefined) },
         },
-        channels: { fetch: jest.fn() },
+        channels: { fetch: vi.fn() },
         deploymentInfo: {
             repo: 'TestRepo',
             owner: 'TestOwner',
             branchName: 'main',
         },
-        on: jest.fn((event: string, handler: Function) => {
+        on: vi.fn((event: string, handler: Function) => {
             capturedEventHandlers.set(event, handler);
             return bot;
         }),
-        login: jest.fn(),
+        login: vi.fn(),
     };
 
     return bot;
@@ -138,16 +140,16 @@ function buildMockInteraction(
 
     const mockCommand = {
         msgFlag,
-        execute: jest.fn<any>().mockResolvedValue(response),
+        execute: vi.fn<any>().mockResolvedValue(response),
     };
 
     const interaction: any = {
-        isCommand: jest.fn(() => isCommand),
+        isCommand: vi.fn(() => isCommand),
         commandName,
         replied,
-        deferReply: jest.fn<any>().mockResolvedValue(undefined),
-        followUp: jest.fn<any>().mockResolvedValue({ id: 'msg-id' }),
-        deleteReply: jest.fn<any>().mockResolvedValue(undefined),
+        deferReply: vi.fn<any>().mockResolvedValue(undefined),
+        followUp: vi.fn<any>().mockResolvedValue({ id: 'msg-id' }),
+        deleteReply: vi.fn<any>().mockResolvedValue(undefined),
         _mockCommand: mockCommand,
     };
 
@@ -174,7 +176,7 @@ const { basicStart, startWithHandlers, startWithFunctions, startBot, commandBuil
 // ══════════════════════════════════════════════════════════════════════════════
 describe('startups', () => {
     beforeEach(() => {
-        jest.clearAllMocks();
+        vi.clearAllMocks();
         mockBotInstance = buildMockBot();
         process.env.DISCORD_API_KEY = 'mock-discord-token';
         process.env.DISCORD_CHANNEL_ID = 'mock-channel-id';
@@ -191,7 +193,7 @@ describe('startups', () => {
         test('should add valid SlashCommand commands to bot.commands and return JSON array', () => {
             const validCommand = {
                 data: new MockSlashCommandBuilder() as unknown as SlashCommandBuilder,
-                execute: jest.fn<() => Promise<any>>(),
+                execute: vi.fn<() => Promise<any>>(),
             };
             (validCommand.data as any).name = 'ping';
 
@@ -204,12 +206,12 @@ describe('startups', () => {
         test('should handle a mix of valid and invalid commands', () => {
             const validCommand = {
                 data: new MockSlashCommandBuilder() as unknown as SlashCommandBuilder,
-                execute: jest.fn<() => Promise<any>>(),
+                execute: vi.fn<() => Promise<any>>(),
             };
             (validCommand.data as any).name = 'valid';
             const invalidCmd = {
                 data: null as unknown as SlashCommandBuilder,
-                execute: jest.fn<() => Promise<any>>(),
+                execute: vi.fn<() => Promise<any>>(),
             };
 
             const result = commandBuilder(mockBotInstance, [validCommand, invalidCmd]);
@@ -224,8 +226,8 @@ describe('startups', () => {
         });
 
         test('should register multiple valid commands', () => {
-            const cmd1 = { data: new MockSlashCommandBuilder(), execute: jest.fn() };
-            const cmd2 = { data: new MockSlashCommandBuilder(), execute: jest.fn() };
+            const cmd1 = { data: new MockSlashCommandBuilder(), execute: vi.fn() };
+            const cmd2 = { data: new MockSlashCommandBuilder(), execute: vi.fn() };
             (cmd1.data as any).name = 'cmd1';
             (cmd2.data as any).name = 'cmd2';
 
@@ -241,7 +243,7 @@ describe('startups', () => {
         const defaultConfig = {
             owner: 'TestOwner',
             repo: 'TestRepo',
-            commandBuilder: jest.fn(() => []),
+            commandBuilder: vi.fn(() => []),
         };
 
         test('should call validateRequiredConfig', async () => {
@@ -268,7 +270,7 @@ describe('startups', () => {
         });
 
         test('should call the commandBuilder callback with the bot instance', async () => {
-            const commandBuilderFn = jest.fn((bot) => []);
+            const commandBuilderFn = vi.fn((bot) => []);
             await startBot({ ...defaultConfig, commandBuilder: commandBuilderFn });
             expect(commandBuilderFn).toHaveBeenCalledWith(mockBotInstance);
         });
@@ -313,7 +315,7 @@ describe('startups', () => {
     // ── basicStart / startWithHandlers / startWithFunctions wrappers ────────────
     describe('basicStart', () => {
         test('should call startBot with owner, repo, and commandBuilder', async () => {
-            const cmdBuilder = jest.fn((bot) => []);
+            const cmdBuilder = vi.fn((bot) => []);
             const result = await basicStart('Owner', 'Repo', cmdBuilder);
 
             expect(mockGetRepoInfoFromAPI).toHaveBeenCalledWith('Owner', 'Repo');
@@ -324,14 +326,14 @@ describe('startups', () => {
 
     describe('startWithHandlers', () => {
         test('should call startBot and register only the specified handlers', async () => {
-            const cmdBuilder = jest.fn(() => []);
+            const cmdBuilder = vi.fn(() => []);
             await startWithHandlers('Owner', 'Repo', cmdBuilder, []);
 
             expect(capturedEventHandlers.has('interactionCreate')).toBe(false);
         });
 
         test('should pass through the handlers array to startBot', async () => {
-            const cmdBuilder = jest.fn(() => []);
+            const cmdBuilder = vi.fn(() => []);
             await startWithHandlers('Owner', 'Repo', cmdBuilder, ['interactionCreate']);
 
             expect(capturedEventHandlers.has('interactionCreate')).toBe(true);
@@ -340,7 +342,7 @@ describe('startups', () => {
 
     describe('startWithFunctions', () => {
         test('should call startBot and pass additionalFunctions into the handler', async () => {
-            const cmdBuilder = jest.fn(() => []);
+            const cmdBuilder = vi.fn(() => []);
             const { interaction, mockCommand } = buildMockInteraction();
             mockBotInstance.commands.set('test-cmd', mockCommand);
 
@@ -358,7 +360,7 @@ describe('startups', () => {
             await startBot({
                 owner: 'TestOwner',
                 repo: 'TestRepo',
-                commandBuilder: jest.fn(() => []),
+                commandBuilder: vi.fn(() => []),
             });
         });
 
@@ -462,11 +464,11 @@ describe('startups', () => {
             await startBot({
                 owner: 'TestOwner',
                 repo: 'TestRepo',
-                commandBuilder: jest.fn(() => []),
+                commandBuilder: vi.fn(() => []),
                 additionalFunctions: ['afterExecute'],
             });
 
-            const afterExecute = jest.fn<any>().mockResolvedValue(undefined);
+            const afterExecute = vi.fn<any>().mockResolvedValue(undefined);
             const { interaction, mockCommand } = buildMockInteraction();
             (mockCommand as any).afterExecute = afterExecute;
             mockBotInstance.commands.set('test-cmd', mockCommand);
@@ -481,7 +483,7 @@ describe('startups', () => {
             await startBot({
                 owner: 'TestOwner',
                 repo: 'TestRepo',
-                commandBuilder: jest.fn(() => []),
+                commandBuilder: vi.fn(() => []),
                 additionalFunctions: ['nonExistentFunction'],
             });
 
@@ -536,17 +538,17 @@ describe('startups', () => {
 
         beforeEach(async () => {
             mockChannel = {
-                isTextBased: jest.fn(() => true),
-                send: jest.fn<any>().mockResolvedValue(undefined),
+                isTextBased: vi.fn(() => true),
+                send: vi.fn<any>().mockResolvedValue(undefined),
                 messages: {
-                    fetch: jest.fn<any>().mockResolvedValue(
+                    fetch: vi.fn<any>().mockResolvedValue(
                         createMockCollection([
                             [
                                 'msg1',
                                 {
                                     author: { id: 'bot-user-id' },
                                     embeds: [{ title: 'TestRepo', description: '' }],
-                                    delete: jest.fn<any>().mockResolvedValue(undefined),
+                                    delete: vi.fn<any>().mockResolvedValue(undefined),
                                 },
                             ],
                         ])
@@ -558,7 +560,7 @@ describe('startups', () => {
             await startBot({
                 owner: 'TestOwner',
                 repo: 'TestRepo',
-                commandBuilder: jest.fn(() => [{ name: 'ping', type: 1 }]),
+                commandBuilder: vi.fn(() => [{ name: 'ping', type: 1 }]),
             });
         });
 
@@ -607,7 +609,7 @@ describe('startups', () => {
         });
 
         test('should attempt to delete previous bot deployment messages', async () => {
-            const mockDelete = jest.fn<any>().mockResolvedValue(undefined);
+            const mockDelete = vi.fn<any>().mockResolvedValue(undefined);
             const previousBotMessage = {
                 author: { id: 'bot-user-id' },
                 embeds: [{ title: 'TestRepo', description: null }],
@@ -624,7 +626,7 @@ describe('startups', () => {
             // Covers the right-hand side of the || in the filter:
             //   embed.title?.includes(repo) || embed.description?.includes(repo)
             // When title is null, ?.includes() is undefined (falsy), so || evaluates the right side.
-            const mockDelete = jest.fn<any>().mockResolvedValue(undefined);
+            const mockDelete = vi.fn<any>().mockResolvedValue(undefined);
             const descriptionMatchMessage = {
                 author: { id: 'bot-user-id' },
                 embeds: [{ title: null, description: 'TestRepo deployment info' }],
@@ -642,7 +644,7 @@ describe('startups', () => {
         test('should not delete messages where neither embed title nor description references the repo', async () => {
             // Covers the filter predicate fully returning false:
             //   embed.title?.includes(repo) is false AND embed.description?.includes(repo) is false
-            const mockDelete = jest.fn<any>().mockResolvedValue(undefined);
+            const mockDelete = vi.fn<any>().mockResolvedValue(undefined);
             const unrelatedMessage = {
                 author: { id: 'bot-user-id' },
                 embeds: [{ title: 'Unrelated title', description: 'Unrelated description' }],
@@ -659,7 +661,7 @@ describe('startups', () => {
 
         test('should not delete messages authored by a different user even if embed references the repo', async () => {
             // Covers the msg.author.id === bot.user!.id false branch in the filter
-            const mockDelete = jest.fn<any>().mockResolvedValue(undefined);
+            const mockDelete = vi.fn<any>().mockResolvedValue(undefined);
             const otherUserMessage = {
                 author: { id: 'different-user-id' },
                 embeds: [{ title: 'TestRepo', description: '' }],
@@ -684,9 +686,9 @@ describe('startups', () => {
 
         test('should return early if channel lacks a send function', async () => {
             const weirdChannel = {
-                isTextBased: jest.fn(() => true),
+                isTextBased: vi.fn(() => true),
                 // Explicitly omit 'send' or make it not a function
-                messages: { fetch: jest.fn() },
+                messages: { fetch: vi.fn() },
             };
             mockBotInstance.channels.fetch.mockResolvedValueOnce(weirdChannel);
 

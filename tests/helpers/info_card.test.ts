@@ -1,4 +1,4 @@
-import { jest, describe, test, expect, beforeEach } from '@jest/globals';
+import { vi, describe, test, expect, beforeEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { setupStandardTestEnvironment, server } from '../utils/testSetup.js';
 import type { ExtendedClient, GithubInfo } from '../../src/helpers/interfaces.js';
@@ -66,10 +66,12 @@ class MockEmbed {
     }
 }
 
-const mockEmbedBuilder = jest.fn().mockImplementation(() => new MockEmbed());
+const mockEmbedBuilder = vi.fn().mockImplementation(function () {
+    return new MockEmbed();
+});
 
 // Mock discord.js EmbedBuilder and Colors
-jest.unstable_mockModule('discord.js', () => ({
+vi.doMock('discord.js', () => ({
     EmbedBuilder: mockEmbedBuilder,
     Colors: {
         Purple: '#800080',
@@ -93,7 +95,7 @@ const mockDeploymentInfo: GithubInfo = {
 const createMockBot = (overrides?: Partial<{ deploymentInfo: GithubInfo; user: any }>): ExtendedClient =>
     ({
         user: {
-            displayAvatarURL: jest.fn(() => 'http://example.com/bot_avatar.jpg'),
+            displayAvatarURL: vi.fn(() => 'http://example.com/bot_avatar.jpg'),
         },
         deploymentInfo: mockDeploymentInfo,
         ...overrides,
@@ -102,7 +104,7 @@ const createMockBot = (overrides?: Partial<{ deploymentInfo: GithubInfo; user: a
 describe('infoCard helper', () => {
     beforeEach(() => {
         mockEmbedBuilder.mockClear();
-        jest.clearAllMocks();
+        vi.clearAllMocks();
     });
 
     test('generateCard should return a well-formed info card on successful API calls', async () => {
@@ -165,7 +167,7 @@ describe('infoCard helper', () => {
     test('generateCard should handle missing bot avatar gracefully', async () => {
         const card = await infoCard.generateCard(
             createMockBot({
-                user: { displayAvatarURL: jest.fn(() => null) },
+                user: { displayAvatarURL: vi.fn(() => null) },
             })
         );
         expect(card).toBeDefined();

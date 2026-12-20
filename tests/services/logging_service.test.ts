@@ -1,30 +1,34 @@
-import { jest, describe, it, expect, beforeEach, afterEach } from '@jest/globals';
+import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { Logger } from '../../src/helpers/interfaces.js';
 
 const mockRuntimeLoggerInstance: Logger = {
-    info: jest.fn(),
-    debug: jest.fn(),
-    error: jest.fn(),
-    close: jest.fn(),
+    info: vi.fn(),
+    debug: vi.fn(),
+    error: vi.fn(),
+    close: vi.fn(),
 };
 
 const mockFileLoggerInstance: Logger = {
-    info: jest.fn(),
-    debug: jest.fn(),
-    error: jest.fn(),
-    close: jest.fn(),
+    info: vi.fn(),
+    debug: vi.fn(),
+    error: vi.fn(),
+    close: vi.fn(),
 };
 
-const MockRuntimeLogger = jest.fn(() => mockRuntimeLoggerInstance);
-const MockFileLogger = jest.fn(() => mockFileLoggerInstance);
+const MockRuntimeLogger = vi.fn(function () {
+    return mockRuntimeLoggerInstance;
+});
+const MockFileLogger = vi.fn(function () {
+    return mockFileLoggerInstance;
+});
 
 // Mock the self-reference that logging_service.ts imports.
-// jest.config.ts routes this to src/loggers/node_runtime_logger for tests
-jest.unstable_mockModule('@pookiesoft/bongbot-core/runtime-logger', () => ({
+// vi.config.ts routes this to src/loggers/node_runtime_logger for tests
+vi.doMock('@pookiesoft/bongbot-core/runtime-logger', () => ({
     default: MockRuntimeLogger,
 }));
 
-jest.unstable_mockModule('../../src/loggers/file_logger.js', () => ({
+vi.doMock('../../src/loggers/file_logger.js', () => ({
     default: MockFileLogger,
 }));
 
@@ -33,11 +37,11 @@ describe('LoggingService', () => {
     let originalDefaultLogger: string | undefined;
 
     beforeEach(async () => {
-        jest.clearAllMocks();
+        vi.clearAllMocks();
         originalDefaultLogger = process.env.DEFAULT_LOGGER;
         delete process.env.DEFAULT_LOGGER;
 
-        jest.resetModules();
+        vi.resetModules();
 
         const module = await import('../../src/services/logging_service.js');
         LOGGER = module.default;
@@ -60,7 +64,7 @@ describe('LoggingService', () => {
 
         it('should return the file logger when DEFAULT_LOGGER is set to "file"', async () => {
             process.env.DEFAULT_LOGGER = 'file';
-            jest.resetModules();
+            vi.resetModules();
             const module = await import('../../src/services/logging_service.js');
             const logger = module.default.default;
             expect(logger).toBe(mockFileLoggerInstance);
@@ -68,16 +72,16 @@ describe('LoggingService', () => {
 
         it('should return the default logger when DEFAULT_LOGGER is set to "default"', async () => {
             process.env.DEFAULT_LOGGER = 'default';
-            jest.resetModules();
+            vi.resetModules();
             const module = await import('../../src/services/logging_service.js');
             const logger = module.default.default;
             expect(logger).toBe(mockRuntimeLoggerInstance);
         });
 
         it('should fall back to the default logger and warn when DEFAULT_LOGGER is unknown', async () => {
-            const consoleWarnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+            const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
             process.env.DEFAULT_LOGGER = 'bunn';
-            jest.resetModules();
+            vi.resetModules();
             const module = await import('../../src/services/logging_service.js');
             const logger = module.default.default;
             expect(logger).toBe(mockRuntimeLoggerInstance);
@@ -93,14 +97,16 @@ describe('LoggingService', () => {
         });
 
         it('should warn when requesting node logger in simulated Bun runtime', async () => {
-            const consoleWarnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+            const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
             // Set globalThis.Bun before resetting modules so the new module sees it
             (globalThis as any).Bun = {};
             process.env.DEFAULT_LOGGER = 'node';
-            jest.resetModules();
+            vi.resetModules();
             const module = await import('../../src/services/logging_service.js');
             // Register a 'node' logger
-            const mockNodeLogger = jest.fn(() => mockFileLoggerInstance);
+            const mockNodeLogger = vi.fn(function () {
+                return mockFileLoggerInstance;
+            });
             module.default.register('node', mockNodeLogger);
             // Request the Node logger in "Bun" runtime - should be incompatible
             const logger = module.default.default;
@@ -148,7 +154,7 @@ describe('LoggingService', () => {
     describe('LoggerService singleton', () => {
         it('should reuse existing file logger connection', async () => {
             process.env.DEFAULT_LOGGER = 'file';
-            jest.resetModules();
+            vi.resetModules();
             const module = await import('../../src/services/logging_service.js');
             const logger1 = module.default.default;
             const logger2 = module.default.default;
@@ -156,7 +162,7 @@ describe('LoggingService', () => {
         });
 
         it('should create separate instances for default and file loggers', async () => {
-            jest.resetModules();
+            vi.resetModules();
             const module = await import('../../src/services/logging_service.js');
 
             delete process.env.DEFAULT_LOGGER;
@@ -171,7 +177,7 @@ describe('LoggingService', () => {
 
     describe('closeAll method', () => {
         it('should close all logger connections', async () => {
-            jest.resetModules();
+            vi.resetModules();
             const module = await import('../../src/services/logging_service.js');
 
             // Access both loggers to create connections
@@ -189,15 +195,17 @@ describe('LoggingService', () => {
         });
 
         it('should handle loggers without close method', async () => {
-            jest.resetModules();
+            vi.resetModules();
 
             // Create a logger without a close method
             const loggerWithoutClose: Logger = {
-                info: jest.fn(),
-                debug: jest.fn(),
-                error: jest.fn(),
+                info: vi.fn(),
+                debug: vi.fn(),
+                error: vi.fn(),
             };
-            MockRuntimeLogger.mockReturnValueOnce(loggerWithoutClose);
+            MockRuntimeLogger.mockImplementationOnce(function () {
+                return loggerWithoutClose;
+            });
 
             const module = await import('../../src/services/logging_service.js');
             delete process.env.DEFAULT_LOGGER;
@@ -208,7 +216,7 @@ describe('LoggingService', () => {
         });
 
         it('should clear connections after closeAll', async () => {
-            jest.resetModules();
+            vi.resetModules();
             const module = await import('../../src/services/logging_service.js');
 
             delete process.env.DEFAULT_LOGGER;
@@ -226,16 +234,18 @@ describe('LoggingService', () => {
 
     describe('register method', () => {
         it('should register a custom logger and make it accessible within the same module instance', async () => {
-            jest.resetModules();
+            vi.resetModules();
             const module = await import('../../src/services/logging_service.js');
 
             const customLoggerInstance: Logger = {
-                info: jest.fn(),
-                debug: jest.fn(),
-                error: jest.fn(),
-                close: jest.fn(),
+                info: vi.fn(),
+                debug: vi.fn(),
+                error: vi.fn(),
+                close: vi.fn(),
             };
-            const CustomLogger = jest.fn(() => customLoggerInstance);
+            const CustomLogger = vi.fn(function () {
+                return customLoggerInstance;
+            });
 
             module.default.register('custom', CustomLogger);
             process.env.DEFAULT_LOGGER = 'custom';

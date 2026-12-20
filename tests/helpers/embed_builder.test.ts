@@ -1,4 +1,4 @@
-import { jest, describe, test, expect, beforeEach } from '@jest/globals';
+import { vi, describe, test, expect, beforeEach } from 'vitest';
 import * as Discord from 'discord.js';
 
 // Mock discord.js EmbedBuilder and AttachmentBuilder
@@ -9,32 +9,32 @@ class MockEmbedBuilder {
     image: any = null;
     timestamp: Date | null = null;
 
-    setDescription = jest.fn((desc: string) => {
+    setDescription = vi.fn((desc: string) => {
         this.description = desc;
         return this;
     });
 
-    setThumbnail = jest.fn((thumb: any) => {
+    setThumbnail = vi.fn((thumb: any) => {
         this.thumbnail = thumb;
         return this;
     });
 
-    setImage = jest.fn((img: any) => {
+    setImage = vi.fn((img: any) => {
         this.image = img;
         return this;
     });
 
-    setFooter = jest.fn((footer: any) => {
+    setFooter = vi.fn((footer: any) => {
         this.footer = footer;
         return this;
     });
 
-    setTimestamp = jest.fn((timestamp?: Date) => {
+    setTimestamp = vi.fn((timestamp?: Date) => {
         this.timestamp = timestamp || new Date();
         return this;
     });
 
-    toJSON = jest.fn(() => ({
+    toJSON = vi.fn(() => ({
         description: this.description,
         thumbnail: this.thumbnail,
         image: this.image,
@@ -53,21 +53,25 @@ class MockAttachmentBuilder {
         this.options = options;
     }
 
-    toJSON = jest.fn(() => ({
+    toJSON = vi.fn(() => ({
         file: this.file,
         options: this.options,
         mockAttachment: true,
     }));
 }
 
-jest.unstable_mockModule('discord.js', () => ({
-    EmbedBuilder: jest.fn(() => new MockEmbedBuilder()),
-    AttachmentBuilder: jest.fn((file: any, options?: any) => new MockAttachmentBuilder(file, options)),
+vi.doMock('discord.js', () => ({
+    EmbedBuilder: vi.fn(function () {
+        return new MockEmbedBuilder();
+    }),
+    AttachmentBuilder: vi.fn(function (file: any, options?: any) {
+        return new MockAttachmentBuilder(file, options);
+    }),
 }));
 
 // Mock random_file
-const mockSelectRandomFile = jest.fn();
-jest.unstable_mockModule('../../src/helpers/random_file.js', () => ({
+const mockSelectRandomFile = vi.fn();
+vi.doMock('../../src/helpers/random_file.js', () => ({
     default: mockSelectRandomFile,
 }));
 
@@ -81,7 +85,7 @@ describe('EMBED_BUILDER class', () => {
     let AttachmentBuilder: any;
 
     beforeEach(async () => {
-        jest.clearAllMocks();
+        vi.clearAllMocks();
 
         const discordModule = await import('discord.js');
         EmbedBuilder = discordModule.EmbedBuilder;
@@ -186,7 +190,7 @@ describe('EMBED_BUILDER class', () => {
             const mockClient = {
                 version: '1.2.3',
                 user: {
-                    displayAvatarURL: jest.fn<any>(() => 'http://example.com/avatar.png'),
+                    displayAvatarURL: vi.fn<any>(() => 'http://example.com/avatar.png'),
                 },
             } as unknown as Discord.Client;
 
@@ -205,7 +209,7 @@ describe('EMBED_BUILDER class', () => {
             const mockClient = {
                 version: null,
                 user: {
-                    displayAvatarURL: jest.fn<any>(() => 'http://example.com/avatar.png'),
+                    displayAvatarURL: vi.fn<any>(() => 'http://example.com/avatar.png'),
                 },
             } as unknown as Discord.Client;
 
@@ -223,7 +227,7 @@ describe('EMBED_BUILDER class', () => {
             const mockClient = {
                 version: '1.0.0',
                 user: {
-                    displayAvatarURL: jest.fn<any>(() => null),
+                    displayAvatarURL: vi.fn<any>(() => null),
                 },
             } as unknown as Discord.Client;
 

@@ -2,7 +2,7 @@
  * @fileoverview MSW server setup utilities to eliminate duplication
  */
 import { server } from '../mocks/server.js';
-import { jest } from '@jest/globals';
+import { vi } from 'vitest';
 
 /**
  * Standard MSW setup for tests that use HTTP mocking
@@ -11,18 +11,18 @@ import { jest } from '@jest/globals';
 
 /**
  * Standard mock cleanup for tests
- * Includes console mock cleanup and jest mock restoration
+ * Includes console mock cleanup and vi mock restoration
  */
 const setupMockCleanup = () => {
     beforeEach(() => {
-        jest.spyOn(console, 'error').mockImplementation(() => {});
-        jest.spyOn(console, 'warn').mockImplementation(() => {});
-        jest.spyOn(console, 'log').mockImplementation(() => {});
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        vi.spyOn(console, 'log').mockImplementation(() => {});
     });
 
     afterEach(() => {
-        jest.restoreAllMocks();
-        jest.clearAllMocks();
+        vi.restoreAllMocks();
+        vi.clearAllMocks();
     });
 };
 

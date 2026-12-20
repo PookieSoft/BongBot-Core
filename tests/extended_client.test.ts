@@ -1,6 +1,6 @@
-import { jest, describe, test, expect } from '@jest/globals';
+import { vi, describe, test, expect } from 'vitest';
 
-jest.unstable_mockModule('discord.js', () => {
+vi.doMock('discord.js', () => {
     class MockClient {
         constructor(public options: any) {}
     }
@@ -16,9 +16,9 @@ const { ExtendedClient } = await import('../src/extended_client.js');
 
 describe('ExtendedClient', () => {
     const mockLogger = {
-        info: jest.fn(),
-        debug: jest.fn(),
-        error: jest.fn(),
+        info: vi.fn(),
+        debug: vi.fn(),
+        error: vi.fn(),
     };
 
     const mockData = {

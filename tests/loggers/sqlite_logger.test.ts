@@ -1,21 +1,28 @@
-import { jest, describe, it, expect, beforeEach, afterEach } from '@jest/globals';
+import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
+import type { Mock, MockInstance } from 'vitest';
 import type { SqliteLogger } from '../../src/loggers/sqlite_logger.js';
+
+let sourceMapSupportLoaded = false;
+vi.doMock('source-map-support/register.js', () => {
+    sourceMapSupportLoaded = true;
+    return {};
+});
 
 const mockCurrentDateISO = '2024-01-15';
 const mockFormattedDateTime = '1/15/2024 10:30:00 AM';
 
-jest.unstable_mockModule('../../src/helpers/utilities.js', () => ({
+vi.doMock('../../src/helpers/utilities.js', () => ({
     default: {
-        getCurrentDateISO: jest.fn(() => mockCurrentDateISO),
-        formatLocalDateTime: jest.fn(() => mockFormattedDateTime),
+        getCurrentDateISO: vi.fn(() => mockCurrentDateISO),
+        formatLocalDateTime: vi.fn(() => mockFormattedDateTime),
     },
 }));
 
-const mockAccess = jest.fn<() => Promise<void>>();
-const mockWriteFile = jest.fn<() => Promise<void>>();
-const mockAppendFile = jest.fn<() => Promise<void>>();
+const mockAccess = vi.fn<() => Promise<void>>();
+const mockWriteFile = vi.fn<() => Promise<void>>();
+const mockAppendFile = vi.fn<() => Promise<void>>();
 
-jest.unstable_mockModule('fs/promises', () => ({
+vi.doMock('fs/promises', () => ({
     default: {
         access: mockAccess,
         writeFile: mockWriteFile,
@@ -27,33 +34,33 @@ jest.unstable_mockModule('fs/promises', () => ({
 }));
 
 describe('SqliteLogger', () => {
-    let mockRun: jest.Mock;
-    let mockPrepare: jest.Mock;
-    let mockExec: jest.Mock;
-    let mockClose: jest.Mock;
+    let mockRun: Mock;
+    let mockPrepare: Mock;
+    let mockExec: Mock;
+    let mockClose: Mock;
     let mockDb: any;
     let logger: SqliteLogger;
     let originalSessionId: string | undefined;
-    let consoleInfoSpy: jest.SpiedFunction<typeof console.info>;
-    let consoleDebugSpy: jest.SpiedFunction<typeof console.debug>;
-    let consoleErrorSpy: jest.SpiedFunction<typeof console.error>;
+    let consoleInfoSpy: MockInstance<typeof console.info>;
+    let consoleDebugSpy: MockInstance<typeof console.debug>;
+    let consoleErrorSpy: MockInstance<typeof console.error>;
 
     beforeEach(async () => {
-        jest.clearAllMocks();
+        vi.clearAllMocks();
         originalSessionId = process.env.SESSION_ID;
         process.env.SESSION_ID = 'test-session-id-123';
 
-        mockRun = jest.fn();
-        mockPrepare = jest.fn(() => ({ run: mockRun }));
-        mockExec = jest.fn();
-        mockClose = jest.fn();
+        mockRun = vi.fn();
+        mockPrepare = vi.fn(() => ({ run: mockRun }));
+        mockExec = vi.fn();
+        mockClose = vi.fn();
         mockDb = { exec: mockExec, prepare: mockPrepare, close: mockClose };
 
-        consoleInfoSpy = jest.spyOn(console, 'info').mockImplementation(() => {});
-        consoleDebugSpy = jest.spyOn(console, 'debug').mockImplementation(() => {});
-        consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+        consoleInfoSpy = vi.spyOn(console, 'info').mockImplementation(() => {});
+        consoleDebugSpy = vi.spyOn(console, 'debug').mockImplementation(() => {});
+        consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-        jest.resetModules();
+        vi.resetModules();
         const { SqliteLogger } = await import('../../src/loggers/sqlite_logger.js');
 
         class TestLogger extends SqliteLogger {
@@ -71,7 +78,7 @@ describe('SqliteLogger', () => {
         } else {
             delete process.env.SESSION_ID;
         }
-        jest.restoreAllMocks();
+        vi.restoreAllMocks();
     });
 
     describe('constructor', () => {
@@ -289,6 +296,12 @@ describe('SqliteLogger', () => {
             await new Promise((resolve) => setTimeout(resolve, 10));
 
             expect(consoleErrorSpy).toHaveBeenCalledWith('Failed to log to legacy file:', expect.any(Error));
+        });
+    });
+
+    describe('module imports', () => {
+        it('should not load source-map-support', () => {
+            expect(sourceMapSupportLoaded).toBe(false);
         });
     });
 });
