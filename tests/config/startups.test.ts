@@ -749,6 +749,31 @@ describe('startups', () => {
             expect(mockChannel.send).toHaveBeenCalled();
         });
 
+        test('should log the cause when fetching recent messages fails', async () => {
+            mockChannel.messages.fetch.mockRejectedValueOnce(new Error('Gateway timeout'));
+
+            await triggerEvent('clientReady');
+
+            expect(mockLoggerError).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    message: expect.stringMatching(/Could not fetch recent messages.*Gateway timeout/),
+                })
+            );
+            expect(mockChannel.send).toHaveBeenCalled();
+        });
+
+        test('should name the read permissions when fetching recent messages is refused (Missing Access)', async () => {
+            mockChannel.messages.fetch.mockRejectedValueOnce(buildDiscordError(50001, 'Missing Access'));
+
+            await triggerEvent('clientReady');
+
+            expect(mockLoggerError).toHaveBeenCalledTimes(1);
+            expect(mockLoggerError).toHaveBeenCalledWith(
+                expect.objectContaining({ message: expect.stringMatching(/Read Message History/) })
+            );
+            expect(mockChannel.send).toHaveBeenCalled();
+        });
+
         test('should return early if channel lacks a send function', async () => {
             const weirdChannel = {
                 isTextBased: vi.fn(() => true),

@@ -2,6 +2,7 @@ import { GatewayIntentBits, MessageFlags, SlashCommandBuilder } from 'discord.js
 import type {
     Message,
     InteractionReplyOptions,
+    TextBasedChannel,
     Interaction,
     ApplicationCommandDataResolvable,
     ChatInputCommandInteraction,
@@ -18,6 +19,7 @@ import crypto from 'crypto';
 
 /** Discord JSON error codes (see discord.js `RESTJSONErrorCodes`). */
 const UNKNOWN_MESSAGE = 10008;
+const MISSING_ACCESS = 50001;
 const MISSING_PERMISSIONS = 50013;
 
 type BotEventHandler = (bot: ExtendedClient, additionalFunctions: string[], ...args: any[]) => Promise<void>;
@@ -208,27 +210,42 @@ const postDeploymentMessage = async (bot: ExtendedClient) => {
     const channel = await bot.channels.fetch(process.env.DISCORD_CHANNEL_ID);
     if (!channel || !channel.isTextBased()) return;
     if (!('send' in channel && typeof channel.send === 'function')) return;
-    try {
-        const messages = await channel.messages.fetch({ limit: 100 });
-        const botMessages = messages.filter(
-            (msg: Message) =>
-                msg.author.id === bot.user!.id &&
-                msg.embeds.some(
-                    (embed) =>
-                        embed.title?.includes(bot!.deploymentInfo.repo) ||
-                        embed.description?.includes(bot!.deploymentInfo.repo)
-                )
-        );
-        await Promise.all(botMessages.map((m) => deleteDeploymentMessage(bot, m)));
-    } catch (err: any) {
-        console.warn(
-            `Warning: Could not delete messages. The bot might be missing 'Manage Messages' permissions. Error: ${err.message}`
-        );
-    }
+    const previousCards = await fetchPreviousDeploymentCards(bot, channel);
+    await Promise.all(previousCards.map((m) => deleteDeploymentMessage(bot, m)));
     // Send the composed embed to the channel.
     const card = await generateCard(bot);
     await channel.send({ embeds: [card] });
 };
+
+async function fetchPreviousDeploymentCards(bot: ExtendedClient, channel: TextBasedChannel): Promise<Message[]> {
+    try {
+        const messages = await channel.messages.fetch({ limit: 100 });
+        return messages
+            .filter(
+                (msg: Message) =>
+                    msg.author.id === bot.user!.id &&
+                    msg.embeds.some(
+                        (embed) =>
+                            embed.title?.includes(bot.deploymentInfo.repo) ||
+                            embed.description?.includes(bot.deploymentInfo.repo)
+                    )
+            )
+            .map((msg) => msg);
+    } catch (err) {
+        if ((err as DiscordError).code === MISSING_ACCESS) {
+            bot.logger.error(
+                new Error(
+                    'Could not fetch recent messages to clean up old deployment cards: the bot is missing the View Channel or Read Message History permission'
+                )
+            );
+            return [];
+        }
+        bot.logger.error(
+            new Error(`Could not fetch recent messages to clean up old deployment cards: ${(err as Error).message}`)
+        );
+        return [];
+    }
+}
 
 async function deleteDeploymentMessage(bot: ExtendedClient, message: Message): Promise<void> {
     try {
