@@ -223,17 +223,16 @@ const postDeploymentMessage = async (bot: ExtendedClient) => {
 async function fetchPreviousDeploymentCards(bot: ExtendedClient, channel: TextBasedChannel): Promise<Message[]> {
     try {
         const messages = await channel.messages.fetch({ limit: 100 });
-        return messages
-            .filter(
-                (msg: Message) =>
-                    msg.author.id === bot.user!.id &&
-                    msg.embeds.some(
-                        (embed) =>
-                            embed.title?.includes(bot.deploymentInfo.repo) ||
-                            embed.description?.includes(bot.deploymentInfo.repo)
-                    )
-            )
-            .map((msg) => msg);
+        const previousCards = messages.filter(
+            (msg: Message) =>
+                msg.author.id === bot.user!.id &&
+                msg.embeds.some(
+                    (embed) =>
+                        embed.title?.includes(bot.deploymentInfo.repo) ||
+                        embed.description?.includes(bot.deploymentInfo.repo)
+                )
+        );
+        return [...previousCards.values()];
     } catch (err) {
         if ((err as DiscordError).code === MISSING_ACCESS) {
             bot.logger.error(

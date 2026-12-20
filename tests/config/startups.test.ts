@@ -158,15 +158,12 @@ function buildMockInteraction(
 }
 
 // ── Helper: Discord Collection-like mock ───────────────────────────────────────
-// postDeploymentMessage calls messages.filter(...).map(...) — Discord.js
-// Collection methods that plain Maps do not have.
+// postDeploymentMessage calls messages.filter(...).values() — filter is a
+// Discord.js Collection method that plain Maps do not have.
 function createMockCollection(entries: [string, any][]) {
     const values = entries.map(([, v]) => v);
     return {
-        filter: (fn: (v: any) => boolean) => {
-            const filtered = values.filter(fn);
-            return { map: (fn2: (v: any) => any) => filtered.map(fn2) };
-        },
+        filter: (fn: (v: any) => boolean) => new Map(values.filter(fn).map((v, i) => [i, v])),
     };
 }
 
@@ -693,7 +690,10 @@ describe('startups', () => {
         });
 
         test('should log the message id and error when a deletion is rejected', async () => {
-            const failingMessage = buildDeploymentMessage('msg-fail', vi.fn<any>().mockRejectedValue(new Error('Boom')));
+            const failingMessage = buildDeploymentMessage(
+                'msg-fail',
+                vi.fn<any>().mockRejectedValue(new Error('Boom'))
+            );
             const okMessage = buildDeploymentMessage('msg-ok', vi.fn<any>().mockResolvedValue(undefined));
             mockChannel.messages.fetch.mockResolvedValueOnce(
                 createMockCollection([
@@ -761,10 +761,10 @@ describe('startups', () => {
             expect(mockChannel.send).toHaveBeenCalled();
         });
 
-        test('should warn and continue when message deletion fails (missing permissions)', async () => {
+        test('should continue and send the new card when fetching recent messages fails', async () => {
             mockChannel.messages.fetch.mockRejectedValueOnce(new Error('Missing Permissions'));
 
-            // Should not re-throw; warns and continues
+            // Should not re-throw; logs and continues
             await expect(triggerEvent('clientReady')).resolves.not.toThrow();
             expect(mockChannel.send).toHaveBeenCalled();
         });
