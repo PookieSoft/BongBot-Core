@@ -1,30 +1,31 @@
-import { jest, describe, it, expect, beforeEach, afterEach } from '@jest/globals';
+import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
+import type { Mock, MockInstance } from 'vitest';
 
 const mockCurrentDateISO = '2024-01-15';
 
-jest.unstable_mockModule('../../src/helpers/utilities.js', () => ({
+vi.doMock('../../src/helpers/utilities.js', () => ({
     default: {
-        getCurrentDateISO: jest.fn(() => mockCurrentDateISO),
-        formatLocalDateTime: jest.fn(),
+        getCurrentDateISO: vi.fn(() => mockCurrentDateISO),
+        formatLocalDateTime: vi.fn(),
     },
 }));
 
-jest.unstable_mockModule('fs/promises', () => ({
-    default: { access: jest.fn(), writeFile: jest.fn(), appendFile: jest.fn() },
-    access: jest.fn(),
-    writeFile: jest.fn(),
-    appendFile: jest.fn(),
+vi.doMock('fs/promises', () => ({
+    default: { access: vi.fn(), writeFile: vi.fn(), appendFile: vi.fn() },
+    access: vi.fn(),
+    writeFile: vi.fn(),
+    appendFile: vi.fn(),
 }));
 
 describe('NodeLogger', () => {
     let NodeLogger: typeof import('../../src/loggers/node_logger.js').default;
     let mockDb: any;
-    let mockRun: jest.Mock;
-    let mockPrepare: jest.Mock;
-    let consoleLogSpy: jest.SpiedFunction<typeof console.log>;
+    let mockRun: Mock;
+    let mockPrepare: Mock;
+    let consoleLogSpy: MockInstance<typeof console.log>;
 
     beforeEach(async () => {
-        jest.clearAllMocks();
+        vi.clearAllMocks();
 
         // @ts-ignore
         mockRun = globalThis.__mockBetterSqliteRun;
@@ -39,15 +40,15 @@ describe('NodeLogger', () => {
         mockDb.close.mockReset();
         mockPrepare.mockReturnValue({ run: mockRun });
 
-        consoleLogSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
+        consoleLogSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
 
-        jest.resetModules();
+        vi.resetModules();
         const module = await import('../../src/loggers/node_logger.js');
         NodeLogger = module.default;
     });
 
     afterEach(() => {
-        jest.restoreAllMocks();
+        vi.restoreAllMocks();
     });
 
     describe('constructor', () => {

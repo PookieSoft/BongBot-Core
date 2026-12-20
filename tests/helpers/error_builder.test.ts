@@ -1,12 +1,12 @@
-import { jest } from '@jest/globals';
+import { vi } from 'vitest';
 import { MessageFlags, Colors } from 'discord.js';
 
 // Mock functions
-const mockLog = jest.fn();
-const mockSetTitle = jest.fn<any>().mockReturnThis();
-const mockSetColor = jest.fn<any>().mockReturnThis();
-const mockToJSON = jest.fn<any>();
-const mockConstructEmbedWithRandomFile = jest.fn<() => Promise<any>>();
+const mockLog = vi.fn();
+const mockSetTitle = vi.fn<any>().mockReturnThis();
+const mockSetColor = vi.fn<any>().mockReturnThis();
+const mockToJSON = vi.fn<any>();
+const mockConstructEmbedWithRandomFile = vi.fn<() => Promise<any>>();
 
 // Setup mockToJSON to return dynamic values
 mockToJSON.mockImplementation(() => ({
@@ -15,21 +15,21 @@ mockToJSON.mockImplementation(() => ({
     color: mockSetColor.mock.calls[0]?.[0] || null,
 }));
 
-const mockEmbedBuilder = jest.fn().mockImplementation(() => ({
+const mockEmbedBuilder = vi.fn().mockImplementation(() => ({
     setTitle: mockSetTitle,
     setColor: mockSetColor,
     toJSON: mockToJSON,
 }));
 
 // Mock logging before import
-jest.unstable_mockModule('../../src/services/logging_service.js', () => ({
+vi.doMock('../../src/services/logging_service.js', () => ({
     default: {
         log: mockLog,
     },
 }));
 
 // Mock embed_builder before import
-jest.unstable_mockModule('../../src/helpers/embed_builder.js', () => ({
+vi.doMock('../../src/helpers/embed_builder.js', () => ({
     default: mockEmbedBuilder,
 }));
 
@@ -46,9 +46,11 @@ mockConstructEmbedWithRandomFile.mockImplementation(async () => ({
 }));
 
 // Reconfigure mockEmbedBuilder to return the mock with constructEmbedWithRandomFile
-mockEmbedBuilder.mockImplementation(() => ({
-    constructEmbedWithRandomFile: mockConstructEmbedWithRandomFile,
-}));
+mockEmbedBuilder.mockImplementation(function () {
+    return {
+        constructEmbedWithRandomFile: mockConstructEmbedWithRandomFile,
+    };
+});
 
 // Import after mocking
 const errorBuilder = await import('../../src/helpers/error_builder.js');
@@ -62,9 +64,9 @@ describe('errorBuilder helper', () => {
     });
 
     beforeEach(() => {
-        jest.clearAllMocks();
+        vi.clearAllMocks();
         // Mock console.error to prevent actual logging during tests
-        jest.spyOn(console, 'error').mockImplementation(() => {});
+        vi.spyOn(console, 'error').mockImplementation(() => {});
 
         // Reset mock implementations
         mockSetTitle.mockClear().mockReturnThis();
@@ -79,7 +81,7 @@ describe('errorBuilder helper', () => {
     });
 
     afterEach(() => {
-        jest.restoreAllMocks();
+        vi.restoreAllMocks();
     });
 
     test('buildError should correctly build an error embed with command name', async () => {

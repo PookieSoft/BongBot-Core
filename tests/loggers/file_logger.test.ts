@@ -1,19 +1,20 @@
-import { jest, describe, it, expect, beforeEach, afterEach } from '@jest/globals';
+import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
+import type { MockInstance } from 'vitest';
 
 const mockFormattedDateTime = '1/15/2024 10:30:00 AM';
 
-jest.unstable_mockModule('../../src/helpers/utilities.js', () => ({
+vi.doMock('../../src/helpers/utilities.js', () => ({
     default: {
-        getCurrentDateISO: jest.fn(() => '2024-01-15'),
-        formatLocalDateTime: jest.fn(() => mockFormattedDateTime),
+        getCurrentDateISO: vi.fn(() => '2024-01-15'),
+        formatLocalDateTime: vi.fn(() => mockFormattedDateTime),
     },
 }));
 
-const mockAccessSync = jest.fn();
-const mockWriteFileSync = jest.fn();
-const mockAppendFileSync = jest.fn();
+const mockAccessSync = vi.fn();
+const mockWriteFileSync = vi.fn();
+const mockAppendFileSync = vi.fn();
 
-jest.unstable_mockModule('fs', () => ({
+vi.doMock('fs', () => ({
     default: {
         accessSync: mockAccessSync,
         writeFileSync: mockWriteFileSync,
@@ -27,12 +28,12 @@ jest.unstable_mockModule('fs', () => ({
 describe('FileLogger', () => {
     let FileLogger: typeof import('../../src/loggers/file_logger.js').default;
     let originalSessionId: string | undefined;
-    let consoleInfoSpy: jest.SpiedFunction<typeof console.info>;
-    let consoleDebugSpy: jest.SpiedFunction<typeof console.debug>;
-    let consoleErrorSpy: jest.SpiedFunction<typeof console.error>;
+    let consoleInfoSpy: MockInstance<typeof console.info>;
+    let consoleDebugSpy: MockInstance<typeof console.debug>;
+    let consoleErrorSpy: MockInstance<typeof console.error>;
 
     beforeEach(async () => {
-        jest.clearAllMocks();
+        vi.clearAllMocks();
         originalSessionId = process.env.SESSION_ID;
         process.env.SESSION_ID = 'test-session-id-456';
 
@@ -40,11 +41,11 @@ describe('FileLogger', () => {
         mockWriteFileSync.mockReset();
         mockAppendFileSync.mockReset();
 
-        consoleInfoSpy = jest.spyOn(console, 'info').mockImplementation(() => {});
-        consoleDebugSpy = jest.spyOn(console, 'debug').mockImplementation(() => {});
-        consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+        consoleInfoSpy = vi.spyOn(console, 'info').mockImplementation(() => {});
+        consoleDebugSpy = vi.spyOn(console, 'debug').mockImplementation(() => {});
+        consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-        jest.resetModules();
+        vi.resetModules();
         const module = await import('../../src/loggers/file_logger.js');
         FileLogger = module.default;
     });
@@ -55,7 +56,7 @@ describe('FileLogger', () => {
         } else {
             delete process.env.SESSION_ID;
         }
-        jest.restoreAllMocks();
+        vi.restoreAllMocks();
     });
 
     describe('constructor', () => {

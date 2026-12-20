@@ -1,20 +1,20 @@
 import { http, HttpResponse } from 'msw';
 import { setupStandardTestEnvironment, server } from '../utils/testSetup.js';
 import { mockBody } from '../mocks/handlers.js';
-import { jest } from '@jest/globals';
+import { vi } from 'vitest';
 
 // Mock the LOGGER module
-const mockLog = jest.fn();
-jest.unstable_mockModule('../../src/services/logging_service.js', () => ({
+const mockLog = vi.fn();
+vi.doMock('../../src/services/logging_service.js', () => ({
     default: {
         log: mockLog,
     },
 }));
 
 // Mock dns module
-const mockResolve4 = jest.fn();
-const mockResolve6 = jest.fn();
-jest.unstable_mockModule('dns/promises', () => ({
+const mockResolve4 = vi.fn();
+const mockResolve6 = vi.fn();
+vi.doMock('dns/promises', () => ({
     default: {
         resolve4: mockResolve4,
         resolve6: mockResolve6,
@@ -30,7 +30,7 @@ describe('caller helper', () => {
     setupStandardTestEnvironment();
 
     beforeEach(() => {
-        jest.resetAllMocks();
+        vi.resetAllMocks();
         delete process.env.PTERODACTYL_ALLOWED_HOSTS;
     });
 

@@ -9,7 +9,7 @@ A shared TypeScript library for the BongBot family of Discord bots, published as
 - Library: TypeScript (ESM)
 - Peer dependency: discord.js
 - Logging storage: SQLite (`better-sqlite3` under Node, `bun:sqlite` under Bun)
-- Testing: Jest (via `@swc/jest`), MSW for HTTP mocking
+- Testing: Vitest (v8 coverage), MSW for HTTP mocking
 
 ## Code Conventions
 
@@ -28,7 +28,7 @@ The rules in this file are specific to this project and take precedence over the
     - `services/` - `logging_service.ts`, the `LOGGER` facade
     - `responses/` - Image assets, copied into `dist/` at build time
 - `tests/` - Test files, mirroring the `src/` layout
-    - `setup.ts` - Global Jest setup: mocks `fs` and `better-sqlite3`, starts the MSW server
+    - `setup.ts` - Global Vitest setup: mocks `fs` and `better-sqlite3`, starts the MSW server
     - `mocks/` - MSW handlers and server, `bun:sqlite` stand-in
     - `utils/testSetup.ts` - Shared MSW and console-mock setup helpers
 
@@ -75,10 +75,10 @@ npm run build
 npm test
 
 # Run a single test file
-NODE_OPTIONS=--experimental-vm-modules npx jest tests/helpers/caller.test.ts
+npx vitest run tests/helpers/caller.test.ts
 
 # Run tests matching a pattern
-NODE_OPTIONS=--experimental-vm-modules npx jest -t "should return"
+npx vitest run -t "should return"
 
 # Format with Prettier
 npx prettier --write .
@@ -105,15 +105,17 @@ The `Command` interface in `startups.ts` defines what consumer commands export:
 
 ### Testing Setup
 
-Tests use **Jest** running as native ESM (`--experimental-vm-modules`), transformed by `@swc/jest` because ts-jest does not support TypeScript 7. Configuration lives in `jest.config.ts`.
+Tests use **Vitest**, which handles TypeScript and ESM natively. Configuration lives in `vitest.config.ts`.
 
 - `tests/setup.ts` runs before every file. It mocks `fs` and `better-sqlite3` globally and exposes the SQLite mocks as `globalThis.__mockBetterSqliteRun`, `__mockBetterSqlitePrepare` and `__mockBetterSqliteDb`.
 - HTTP is mocked with MSW. Add shared handlers in `tests/mocks/handlers.ts`, or override per test with `server.use(...)`.
 - `bun:sqlite` is mapped to `tests/mocks/bun-sqlite.ts`, and `./runtime-logger` to the Node logger.
 
-Jest conventions:
+Vitest conventions:
 
-- Import `jest` from `@jest/globals`.
-- Because the suite runs as ESM, mock modules with `jest.unstable_mockModule(path, factory)` and then `await import(...)` the module under test.
-- Use `jest.useFakeTimers()` for time-dependent tests.
+- Import `vi` (and `describe`, `it`, `expect`, etc.) from `vitest`. `globals: true` is set, so the lifecycle hooks also work unimported.
+- Mock modules with `vi.doMock(path, factory)` and then `await import(...)` the module under test (or use the hoisted `vi.mock`).
+- A mock that the code under test calls with `new` must use a `function` (or `class`) implementation, not an arrow function.
+- Use `vi.useFakeTimers()` for time-dependent tests.
+- `JEST_WORKER_ID` is set in `vitest.config.ts`, because `src/config/index.ts` uses it to pick `./src/` as the media root.
 - `npm test` writes `report.json`, `coverage/` (including `coverage-summary.json` and `lcov.info`) and `test-results/junit.xml`, which CI reads. Keep those reporters when changing the config.

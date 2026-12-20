@@ -1,4 +1,4 @@
-import { describe, test, expect } from '@jest/globals';
+import { describe, test, expect } from 'vitest';
 
 const { default: Utilities } = await import('../../src/helpers/utilities.js');
 
