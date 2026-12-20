@@ -1,0 +1,119 @@
+# Project: BongBot-Core
+
+## Project Description
+
+A shared TypeScript library for the BongBot family of Discord bots, published as `@pookiesoft/bongbot-core` on GitHub Packages. It provides config validation, logging, an HTTP caller, embed and error builders, the info card, and the common bot startup functions. Consumers run it under both Node and Bun.
+
+## Tech Stack:
+
+- Library: TypeScript (ESM)
+- Peer dependency: discord.js
+- Logging storage: SQLite (`better-sqlite3` under Node, `bun:sqlite` under Bun)
+- Testing: Jest (via `@swc/jest`), MSW for HTTP mocking
+
+## Code Conventions
+
+Follow the TypeScript conventions in [`.claude/skills/typescript/SKILL.md`](.claude/skills/typescript/SKILL.md): naming and casing (including `snake_case` file names), formatting, file layout order, early returns, `interface` vs `type`, imports, type co-location, constant naming and dependency injection. Read it before writing or reviewing code.
+
+The rules in this file are specific to this project and take precedence over the skill where they are more detailed.
+
+## Project Structure
+
+- `src/` - Main source code
+    - `index.ts` - Package exports. Anything consumers use must be exported here
+    - `extended_client.ts` - `ExtendedClient`, the discord.js client with a commands collection
+    - `config/` - Environment config (`index.ts`) and bot startup functions (`startups.ts`)
+    - `helpers/` - `Caller`, embed and error builders, info card, random file, utilities and shared interfaces
+    - `loggers/` - Logger implementations (file, SQLite, Node and Bun runtime loggers)
+    - `services/` - `logging_service.ts`, the `LOGGER` facade
+    - `responses/` - Image assets, copied into `dist/` at build time
+- `tests/` - Test files, mirroring the `src/` layout
+    - `setup.ts` - Global Jest setup: mocks `fs` and `better-sqlite3`, starts the MSW server
+    - `mocks/` - MSW handlers and server, `bun:sqlite` stand-in
+    - `utils/testSetup.ts` - Shared MSW and console-mock setup helpers
+
+## Public API
+
+This package is consumed by the other BongBot repos. Treat `src/index.ts` as its contract:
+
+- Removing or renaming an export, or changing its signature, breaks consumers. Call it out in the PR.
+- The `./runtime-logger` subpath export resolves to the Bun or Node logger at bundle time. Keep both loggers to the same interface.
+- Code must run under both Node and Bun.
+
+## Important Notes
+
+- API calls should use `Caller` (it carries the SSRF protection)
+- New components should have an accompanying test file and aim for 100% coverage
+- Dependency Injection should be used to reduce individual complexity
+
+## Test-Driven Development (Mandatory)
+
+All code changes MUST strictly follow TDD using the Red-Green-Refactor cycle. No exceptions for "small" or "trivial" changes.
+
+1. **Red** - Write a failing test first that describes the desired behaviour. Run it and confirm it fails for the expected reason (not a syntax/import error) before writing any production code.
+2. **Green** - Write the minimum production code needed to make the failing test pass. Do not add untested behaviour, speculative features, or extra branches.
+3. **Refactor** - With all tests green, clean up the code and tests while keeping the full suite passing. Re-run tests after every refactor.
+
+Rules:
+
+- Never write or modify production code in `src/` without a failing test that requires the change.
+- Work in small increments: one behaviour per Red-Green-Refactor cycle.
+- Bug fixes start with a test that reproduces the bug and fails before the fix is applied.
+- Do not delete, skip (`.skip`, `.todo`), or weaken existing tests to make a change pass. If a test is genuinely wrong, fix the test as its own explicit step and explain why.
+- Run the relevant test file after each step, and run the full suite (`npm test`) before considering a task complete. Coverage must not decrease.
+- When reporting work, state the test(s) written, that they were observed failing, and that they now pass.
+- Once a Red - Green - Refactor cycle is complete, commit that increment.
+- Negative paths must be explicitly tested. If a branch is unreachable, ask "why". If it is truly unreachable, remove it.
+
+## Build and Development Commands
+
+```bash
+# Build (tsc, then copies src/responses into dist/)
+npm run build
+
+# Run all tests with coverage
+npm test
+
+# Run a single test file
+NODE_OPTIONS=--experimental-vm-modules npx jest tests/helpers/caller.test.ts
+
+# Run tests matching a pattern
+NODE_OPTIONS=--experimental-vm-modules npx jest -t "should return"
+
+# Format with Prettier
+npx prettier --write .
+npx prettier --check .
+```
+
+### Bot Startup Functions
+
+`src/config/startups.ts` provides the startup paths consumers call:
+
+- `basicStart` - Start a bot with a list of commands
+- `startWithHandlers` - Start with commands plus custom event handlers
+- `startWithFunctions` - Start with commands plus functions run on startup
+- `startBot` - The shared implementation, taking a `BotStartConfig`
+- `commandBuilder` - Registers `Command` objects on the client and returns their JSON for Discord
+
+### Command Contract
+
+The `Command` interface in `startups.ts` defines what consumer commands export:
+
+- `data`: SlashCommandBuilder definition
+- `execute(interaction, bot)`: Main handler for slash commands
+- `fullDesc`: Object with `description` and `options` for the help command
+
+### Testing Setup
+
+Tests use **Jest** running as native ESM (`--experimental-vm-modules`), transformed by `@swc/jest` because ts-jest does not support TypeScript 7. Configuration lives in `jest.config.ts`.
+
+- `tests/setup.ts` runs before every file. It mocks `fs` and `better-sqlite3` globally and exposes the SQLite mocks as `globalThis.__mockBetterSqliteRun`, `__mockBetterSqlitePrepare` and `__mockBetterSqliteDb`.
+- HTTP is mocked with MSW. Add shared handlers in `tests/mocks/handlers.ts`, or override per test with `server.use(...)`.
+- `bun:sqlite` is mapped to `tests/mocks/bun-sqlite.ts`, and `./runtime-logger` to the Node logger.
+
+Jest conventions:
+
+- Import `jest` from `@jest/globals`.
+- Because the suite runs as ESM, mock modules with `jest.unstable_mockModule(path, factory)` and then `await import(...)` the module under test.
+- Use `jest.useFakeTimers()` for time-dependent tests.
+- `npm test` writes `report.json`, `coverage/` (including `coverage-summary.json` and `lcov.info`) and `test-results/junit.xml`, which CI reads. Keep those reporters when changing the config.
