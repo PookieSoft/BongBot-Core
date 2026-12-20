@@ -35,7 +35,8 @@ vi.doMock('../../src/config/index.js', () => ({
 
 // ── Mock logging service ───────────────────────────────────────────────────────
 const mockLoggerError = vi.fn();
-const mockLogger = { error: mockLoggerError };
+const mockLoggerInfo = vi.fn();
+const mockLogger = { error: mockLoggerError, info: mockLoggerInfo };
 vi.doMock('../../src/services/logging_service.js', () => ({
     default: {
         // LOGGER is the default import; LOGGER.default is passed to ExtendedClient
@@ -157,16 +158,28 @@ function buildMockInteraction(
 }
 
 // ── Helper: Discord Collection-like mock ───────────────────────────────────────
-// postDeploymentMessage calls messages.filter(...).map(...) — Discord.js
-// Collection methods that plain Maps do not have.
+// postDeploymentMessage calls messages.filter(...).values() — filter is a
+// Discord.js Collection method that plain Maps do not have.
 function createMockCollection(entries: [string, any][]) {
     const values = entries.map(([, v]) => v);
     return {
-        filter: (fn: (v: any) => boolean) => {
-            const filtered = values.filter(fn);
-            return { map: (fn2: (v: any) => any) => filtered.map(fn2) };
-        },
+        filter: (fn: (v: any) => boolean) => new Map(values.filter(fn).map((v, i) => [i, v])),
     };
+}
+
+// ── Helper: a previous deployment card posted by the bot ──────────────────────
+function buildDeploymentMessage(id: string, deleteFn: any) {
+    return {
+        id,
+        author: { id: 'bot-user-id' },
+        embeds: [{ title: 'TestRepo', description: '' }],
+        delete: deleteFn,
+    };
+}
+
+// ── Helper: a discord.js DiscordAPIError-like error ───────────────────────────
+function buildDiscordError(code: number, message: string) {
+    return Object.assign(new Error(message), { code });
 }
 
 // ── Import the module under test (after all mocks are registered) ──────────────
@@ -676,11 +689,108 @@ describe('startups', () => {
             expect(mockDelete).not.toHaveBeenCalled();
         });
 
-        test('should warn and continue when message deletion fails (missing permissions)', async () => {
+        test('should log the message id and error when a deletion is rejected', async () => {
+            const failingMessage = buildDeploymentMessage(
+                'msg-fail',
+                vi.fn<any>().mockRejectedValue(new Error('Boom'))
+            );
+            const okMessage = buildDeploymentMessage('msg-ok', vi.fn<any>().mockResolvedValue(undefined));
+            mockChannel.messages.fetch.mockResolvedValueOnce(
+                createMockCollection([
+                    ['msg-fail', failingMessage],
+                    ['msg-ok', okMessage],
+                ])
+            );
+
+            await triggerEvent('clientReady');
+
+            expect(mockLoggerError).toHaveBeenCalledTimes(1);
+            expect(mockLoggerError).toHaveBeenCalledWith(
+                expect.objectContaining({ message: expect.stringMatching(/msg-fail.*Boom/) })
+            );
+            expect(okMessage.delete).toHaveBeenCalledTimes(1);
+            expect(mockChannel.send).toHaveBeenCalled();
+        });
+
+        test('should log info, not an error, when a message was already deleted (Unknown Message)', async () => {
+            const goneMessage = buildDeploymentMessage(
+                'msg-gone',
+                vi.fn<any>().mockRejectedValue(buildDiscordError(10008, 'Unknown Message'))
+            );
+            mockChannel.messages.fetch.mockResolvedValueOnce(createMockCollection([['msg-gone', goneMessage]]));
+
+            await triggerEvent('clientReady');
+
+            expect(mockLoggerError).not.toHaveBeenCalled();
+            expect(mockLoggerInfo).toHaveBeenCalledWith(expect.stringMatching(/msg-gone.*already deleted/));
+            expect(mockChannel.send).toHaveBeenCalled();
+        });
+
+        test('should name the Manage Messages permission when a deletion is refused (Missing Permissions)', async () => {
+            const refusedMessage = buildDeploymentMessage(
+                'msg-refused',
+                vi.fn<any>().mockRejectedValue(buildDiscordError(50013, 'Missing Permissions'))
+            );
+            mockChannel.messages.fetch.mockResolvedValueOnce(createMockCollection([['msg-refused', refusedMessage]]));
+
+            await triggerEvent('clientReady');
+
+            expect(mockLoggerError).toHaveBeenCalledWith(
+                expect.objectContaining({ message: expect.stringMatching(/msg-refused.*Manage Messages/) })
+            );
+            expect(mockChannel.send).toHaveBeenCalled();
+        });
+
+        test('should run at most 5 deletions at once and still delete every old card', async () => {
+            let inFlight = 0;
+            let maxInFlight = 0;
+            const slowDelete = () =>
+                vi.fn<any>(async () => {
+                    inFlight++;
+                    maxInFlight = Math.max(maxInFlight, inFlight);
+                    await new Promise((resolve) => setTimeout(resolve, 0));
+                    inFlight--;
+                });
+            const messages = Array.from({ length: 12 }, (_, i) => buildDeploymentMessage(`msg-${i}`, slowDelete()));
+            mockChannel.messages.fetch.mockResolvedValueOnce(createMockCollection(messages.map((m) => [m.id, m])));
+
+            await triggerEvent('clientReady');
+
+            expect(maxInFlight).toBe(5);
+            for (const message of messages) expect(message.delete).toHaveBeenCalledTimes(1);
+            expect(mockChannel.send).toHaveBeenCalled();
+        });
+
+        test('should continue and send the new card when fetching recent messages fails', async () => {
             mockChannel.messages.fetch.mockRejectedValueOnce(new Error('Missing Permissions'));
 
-            // Should not re-throw; warns and continues
+            // Should not re-throw; logs and continues
             await expect(triggerEvent('clientReady')).resolves.not.toThrow();
+            expect(mockChannel.send).toHaveBeenCalled();
+        });
+
+        test('should log the cause when fetching recent messages fails', async () => {
+            mockChannel.messages.fetch.mockRejectedValueOnce(new Error('Gateway timeout'));
+
+            await triggerEvent('clientReady');
+
+            expect(mockLoggerError).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    message: expect.stringMatching(/Could not fetch recent messages.*Gateway timeout/),
+                })
+            );
+            expect(mockChannel.send).toHaveBeenCalled();
+        });
+
+        test('should name the read permissions when fetching recent messages is refused (Missing Access)', async () => {
+            mockChannel.messages.fetch.mockRejectedValueOnce(buildDiscordError(50001, 'Missing Access'));
+
+            await triggerEvent('clientReady');
+
+            expect(mockLoggerError).toHaveBeenCalledTimes(1);
+            expect(mockLoggerError).toHaveBeenCalledWith(
+                expect.objectContaining({ message: expect.stringMatching(/Read Message History/) })
+            );
             expect(mockChannel.send).toHaveBeenCalled();
         });
 

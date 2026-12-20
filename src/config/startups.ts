@@ -2,6 +2,7 @@ import { GatewayIntentBits, MessageFlags, SlashCommandBuilder } from 'discord.js
 import type {
     Message,
     InteractionReplyOptions,
+    TextBasedChannel,
     Interaction,
     ApplicationCommandDataResolvable,
     ChatInputCommandInteraction,
@@ -15,6 +16,14 @@ import LOGGER from '../services/logging_service.js';
 import { buildUnknownError } from '../helpers/error_builder.js';
 import { getRepoInfoFromAPI, generateCard } from '../helpers/info_card.js';
 import crypto from 'crypto';
+
+/** How many old deployment cards are deleted at once, to stay clear of Discord's rate limits. */
+const DELETE_CONCURRENCY = 5;
+
+/** Discord JSON error codes (see discord.js `RESTJSONErrorCodes`). */
+const UNKNOWN_MESSAGE = 10008;
+const MISSING_ACCESS = 50001;
+const MISSING_PERMISSIONS = 50013;
 
 type BotEventHandler = (bot: ExtendedClient, additionalFunctions: string[], ...args: any[]) => Promise<void>;
 
@@ -204,27 +213,71 @@ const postDeploymentMessage = async (bot: ExtendedClient) => {
     const channel = await bot.channels.fetch(process.env.DISCORD_CHANNEL_ID);
     if (!channel || !channel.isTextBased()) return;
     if (!('send' in channel && typeof channel.send === 'function')) return;
-    try {
-        const messages = await channel.messages.fetch({ limit: 100 });
-        const botMessages = messages.filter(
-            (msg: Message) =>
-                msg.author.id === bot.user!.id &&
-                msg.embeds.some(
-                    (embed) =>
-                        embed.title?.includes(bot!.deploymentInfo.repo) ||
-                        embed.description?.includes(bot!.deploymentInfo.repo)
-                )
-        );
-        await Promise.allSettled(botMessages.map((m) => m.delete()));
-    } catch (err: any) {
-        console.warn(
-            `Warning: Could not delete messages. The bot might be missing 'Manage Messages' permissions. Error: ${err.message}`
-        );
-    }
+    const previousCards = await fetchPreviousDeploymentCards(bot, channel);
+    await runWithConcurrency(previousCards, DELETE_CONCURRENCY, (m) => deleteDeploymentMessage(bot, m));
     // Send the composed embed to the channel.
     const card = await generateCard(bot);
     await channel.send({ embeds: [card] });
 };
+
+async function fetchPreviousDeploymentCards(bot: ExtendedClient, channel: TextBasedChannel): Promise<Message[]> {
+    try {
+        const messages = await channel.messages.fetch({ limit: 100 });
+        const previousCards = messages.filter(
+            (msg: Message) =>
+                msg.author.id === bot.user!.id &&
+                msg.embeds.some(
+                    (embed) =>
+                        embed.title?.includes(bot.deploymentInfo.repo) ||
+                        embed.description?.includes(bot.deploymentInfo.repo)
+                )
+        );
+        return [...previousCards.values()];
+    } catch (err) {
+        if ((err as DiscordError).code === MISSING_ACCESS) {
+            bot.logger.error(
+                new Error(
+                    'Could not fetch recent messages to clean up old deployment cards: the bot is missing the View Channel or Read Message History permission'
+                )
+            );
+            return [];
+        }
+        bot.logger.error(
+            new Error(`Could not fetch recent messages to clean up old deployment cards: ${(err as Error).message}`)
+        );
+        return [];
+    }
+}
+
+async function runWithConcurrency<T>(items: T[], limit: number, worker: (item: T) => Promise<void>): Promise<void> {
+    const queue = [...items];
+    const runNext = async (): Promise<void> => {
+        for (let item = queue.shift(); item !== undefined; item = queue.shift()) {
+            await worker(item);
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(limit, queue.length) }, runNext));
+}
+
+async function deleteDeploymentMessage(bot: ExtendedClient, message: Message): Promise<void> {
+    try {
+        await message.delete();
+    } catch (err) {
+        if ((err as DiscordError).code === UNKNOWN_MESSAGE) {
+            bot.logger.info(`Deployment message ${message.id} was already deleted`);
+            return;
+        }
+        if ((err as DiscordError).code === MISSING_PERMISSIONS) {
+            bot.logger.error(
+                new Error(
+                    `Could not delete deployment message ${message.id}: the bot is missing the Manage Messages permission`
+                )
+            );
+            return;
+        }
+        bot.logger.error(new Error(`Failed to delete deployment message ${message.id}: ${(err as Error).message}`));
+    }
+}
 
 /**
  * Registers an array of {@link Command} objects onto a bot and returns the
@@ -258,6 +311,11 @@ export function commandBuilder(bot: ExtendedClient, commandsArray: Command[]): A
         commands.push(command.data.toJSON());
     }
     return commands;
+}
+
+/** The parts of a discord.js `DiscordAPIError` this file reads. */
+interface DiscordError extends Error {
+    code?: number | string;
 }
 
 /**
