@@ -1,5 +1,6 @@
 import path from 'path';
 import fsp from 'fs/promises';
+import { DatabaseSync } from 'node:sqlite';
 import { Logger } from '../helpers/interfaces.js';
 import Utilities from '../helpers/utilities.js';
 import { ChatInputCommandInteraction } from 'discord.js';
@@ -15,17 +16,15 @@ export interface SqliteDatabase {
 }
 
 /**
- * @abstract SqliteLogger
- * Shared SQLite-backed logger base class for Node and Bun runtimes.
- *
- * Subclasses supply a runtime-appropriate `SqliteDatabase` instance via
- * `super(db)` and own only their constructor. All logging logic, the DB
- * schema, the prepared statement, and the legacy file fallback live here.
+ * @class SqliteLogger
+ * SQLite-backed logger using the built-in `node:sqlite` module, which Node 24+ and Bun 1.4+ provide.
+ * Logs are stored in the 'logs' directory with a database file named after the current date (YYYY-MM-DD.db).
+ * If database logging fails, it falls back to a legacy file-based logging mechanism.
  */
-export abstract class SqliteLogger implements Logger {
+export class SqliteLogger implements Logger {
     private readonly stmt: SqliteStatement;
 
-    protected constructor(private readonly db: SqliteDatabase) {
+    constructor(private readonly db: SqliteDatabase = openDatabase()) {
         this.db.exec(`
             CREATE TABLE IF NOT EXISTS logs (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -91,4 +90,10 @@ export abstract class SqliteLogger implements Logger {
             console.error('Failed to append to log file:', err);
         });
     }
+}
+
+function openDatabase(): SqliteDatabase {
+    const dbPath = path.join(process.cwd(), 'logs', `${Utilities.getCurrentDateISO()}.db`);
+    console.log('Initializing SqliteLogger with DB path:', dbPath);
+    return new DatabaseSync(dbPath) as SqliteDatabase;
 }

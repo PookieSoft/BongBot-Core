@@ -18,6 +18,16 @@ Functions included in the package include:
 The package is published as an NPM package and has typescript compatability.
 Install using `npm i @pookiesoft/bongbot-core
 
+## Requirements
+
+Node 24 or later, or Bun 1.4 or later. Older versions do not have the built-in `node:sqlite` module that the logger uses.
+
+## Logging
+
+Logs are written to `./logs`, in the bot's working directory. The package does not create this folder. If it is missing, the logger warns once and logs to the console instead.
+
+In Docker, attach a volume to the `logs` folder to keep logs when the container is removed.
+
 ## Configuration
 
 Configuration is loaded from environment variables. Required and optional variables:

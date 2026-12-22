@@ -36,8 +36,8 @@ vi.doMock('fs/promises', () => ({
     appendFile: vi.fn(),
 }));
 
-describe('NodeLogger', () => {
-    let NodeLogger: typeof import('../../src/loggers/node_logger.js').default;
+describe('SqliteLogger database', () => {
+    let SqliteLogger: typeof import('../../src/loggers/sqlite_logger.js').SqliteLogger;
     let consoleLogSpy: MockInstance<typeof console.log>;
 
     beforeEach(async () => {
@@ -45,8 +45,8 @@ describe('NodeLogger', () => {
         consoleLogSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
 
         vi.resetModules();
-        const module = await import('../../src/loggers/node_logger.js');
-        NodeLogger = module.default;
+        const module = await import('../../src/loggers/sqlite_logger.js');
+        SqliteLogger = module.SqliteLogger;
     });
 
     afterEach(() => {
@@ -55,22 +55,22 @@ describe('NodeLogger', () => {
 
     describe('constructor', () => {
         it('should open a node:sqlite database at a path named after the current date', () => {
-            new NodeLogger();
+            new SqliteLogger();
             expect(MockDatabaseSync).toHaveBeenCalledWith(
                 path.join(process.cwd(), 'logs', `${MOCK_CURRENT_DATE_ISO}.db`)
             );
         });
 
         it('should create the logs table and prepare the insert statement', () => {
-            new NodeLogger();
+            new SqliteLogger();
             expect(mockExec).toHaveBeenCalledWith(expect.stringContaining('CREATE TABLE IF NOT EXISTS logs'));
             expect(mockPrepare).toHaveBeenCalledWith(expect.stringContaining('INSERT INTO logs'));
         });
 
         it('should log the initialization message to console', () => {
-            new NodeLogger();
+            new SqliteLogger();
             expect(consoleLogSpy).toHaveBeenCalledWith(
-                'Initializing NodeLogger with DB path:',
+                'Initializing SqliteLogger with DB path:',
                 expect.stringContaining(`${MOCK_CURRENT_DATE_ISO}.db`)
             );
         });
@@ -78,14 +78,14 @@ describe('NodeLogger', () => {
 
     describe('logging', () => {
         it('should write log entries through the node:sqlite statement', () => {
-            const logger = new NodeLogger();
+            const logger = new SqliteLogger();
             vi.spyOn(console, 'info').mockImplementation(() => {});
             logger.info('hello');
             expect(mockRun).toHaveBeenCalledWith('hello', null, 'INFO', process.env.SESSION_ID, null);
         });
 
         it('should close the node:sqlite database', () => {
-            const logger = new NodeLogger();
+            const logger = new SqliteLogger();
             logger.close();
             expect(mockClose).toHaveBeenCalled();
         });
