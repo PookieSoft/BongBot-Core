@@ -50,17 +50,19 @@ export class Caller {
      * @param params   Optional pre-encoded query string (no leading `?`).
      * @param headers  Optional request headers.
      * @param responseType `'binary'` returns a {@link BinaryResponse} instead of parsed JSON.
+     * @param signal   Optional signal that cancels the request.
      * @returns The parsed JSON body, a {@link BinaryResponse}, or `null` for empty responses.
-     * @throws {Error} When the response status is not OK.
+     * @throws {Error} When the response status is not OK, or the signal's reason when it is aborted.
      */
     async get(
         url: string,
         path?: string | null,
         params?: string | null,
         headers?: { [key: string]: any },
-        responseType: ResponseType = 'json'
+        responseType: ResponseType = 'json',
+        signal?: AbortSignal
     ) {
-        return await get(url, path, params, headers, responseType);
+        return await get(url, path, params, headers, responseType, signal);
     }
 
     /**
@@ -71,11 +73,18 @@ export class Caller {
      * @param headers  Optional request headers. Remember to include
      *                 `'Content-Type': 'application/json'` if the remote requires it.
      * @param body     Value passed through `JSON.stringify` before sending.
+     * @param signal   Optional signal that cancels the request.
      * @returns The parsed JSON body, or `null` for empty responses.
-     * @throws {Error} When the response status is not OK.
+     * @throws {Error} When the response status is not OK, or the signal's reason when it is aborted.
      */
-    async post(url: string, path?: string | null, headers?: { [key: string]: any } | null, body?: any) {
-        return await post(url, path, headers, body);
+    async post(
+        url: string,
+        path?: string | null,
+        headers?: { [key: string]: any } | null,
+        body?: any,
+        signal?: AbortSignal
+    ) {
+        return await post(url, path, headers, body, signal);
     }
 }
 
@@ -90,19 +99,28 @@ async function get(
     path?: string | null,
     params?: string | null,
     headers?: { [key: string]: any },
-    responseType: ResponseType = 'json'
+    responseType: ResponseType = 'json',
+    signal?: AbortSignal
 ) {
     const config = {
         method: 'GET',
         headers: headers,
+        signal,
     };
     return await makeCallout(constructFullPath(url, path, params), config, responseType);
 }
-async function post(url: string, path?: string | null, headers?: { [key: string]: any } | null, body?: any) {
+async function post(
+    url: string,
+    path?: string | null,
+    headers?: { [key: string]: any } | null,
+    body?: any,
+    signal?: AbortSignal
+) {
     const config = {
         method: 'POST',
         headers: headers,
         body: JSON.stringify(body),
+        signal,
     };
     return await makeCallout(constructFullPath(url, path), config);
 }
