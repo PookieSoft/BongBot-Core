@@ -48,7 +48,9 @@ This package is consumed by the other BongBot repos. Treat `src/index.ts` as its
 
 ## Test-Driven Development (Mandatory)
 
-All code changes MUST strictly follow TDD using the Red-Green-Refactor cycle. No exceptions for "small" or "trivial" changes.
+Every change in behaviour MUST strictly follow TDD using the Red-Green-Refactor cycle, however small or trivial it seems.
+
+Tests assert behaviour, not implementation. A change that does not alter behaviour (e.g. re-architecting a service) needs no new failing test. The existing tests must cover the code and pass before and after, without changing what they assert. If coverage is missing, first add tests for the current behaviour.
 
 1. **Red** - Write a failing test first that describes the desired behaviour. Run it and confirm it fails for the expected reason (not a syntax/import error) before writing any production code.
 2. **Green** - Write the minimum production code needed to make the failing test pass. Do not add untested behaviour, speculative features, or extra branches.
@@ -56,7 +58,7 @@ All code changes MUST strictly follow TDD using the Red-Green-Refactor cycle. No
 
 Rules:
 
-- Never write or modify production code in `src/` without a failing test that requires the change.
+- Never change behaviour in `src/` without a failing test that requires the change.
 - Work in small increments: one behaviour per Red-Green-Refactor cycle.
 - Bug fixes start with a test that reproduces the bug and fails before the fix is applied.
 - Do not delete, skip (`.skip`, `.todo`), or weaken existing tests to make a change pass. If a test is genuinely wrong, fix the test as its own explicit step and explain why.
