@@ -1,4 +1,4 @@
-import { http, HttpResponse } from 'msw';
+import { delay, http, HttpResponse } from 'msw';
 import { setupStandardTestEnvironment, server } from '../utils/testSetup.js';
 import { mockBody } from '../mocks/handlers.js';
 import { vi } from 'vitest';
@@ -275,6 +275,54 @@ describe('caller helper', () => {
 
             const result = await callerInstance.post('http://test.com', '/api/create', {}, { data: 'test' });
             expect(result).toEqual({ created: true });
+        });
+    });
+
+    describe('abort signal', () => {
+        const REASON = new Error('took too long');
+        const instance = new Caller();
+        const requests: [string, (signal: AbortSignal) => Promise<unknown>][] = [
+            ['caller.get', (signal) => caller.get('http://test.com', '/slow', null, {}, 'json', signal)],
+            ['caller.post', (signal) => caller.post('http://test.com', '/slow', {}, {}, signal)],
+            ['Caller.get', (signal) => instance.get('http://test.com', '/slow', null, {}, 'json', signal)],
+            ['Caller.post', (signal) => instance.post('http://test.com', '/slow', {}, {}, signal)],
+        ];
+
+        test.each(requests)(
+            '%s stops waiting for a response, and logs nothing',
+            async (_name, send) => {
+                server.use(
+                    http.all('http://test.com/slow', async () => {
+                        await delay('infinite');
+                    })
+                );
+                const controller = new AbortController();
+                const response = send(controller.signal);
+                controller.abort(REASON);
+                await expect(response).rejects.toBe(REASON);
+                expect(mockLog).not.toHaveBeenCalled();
+            },
+            1_000
+        );
+
+        test.each(requests)(
+            '%s stops reading a response that never ends',
+            async (_name, send) => {
+                const controller = new AbortController();
+                server.use(
+                    http.all('http://test.com/slow', () => {
+                        setTimeout(() => controller.abort(REASON), 20);
+                        return new HttpResponse(new ReadableStream());
+                    })
+                );
+                await expect(send(controller.signal)).rejects.toBe(REASON);
+            },
+            1_000
+        );
+
+        test.each(requests)('%s returns the response when the signal is not aborted', async (_name, send) => {
+            server.use(http.all('http://test.com/slow', () => HttpResponse.json({ message: 'done' })));
+            expect(await send(new AbortController().signal)).toEqual({ message: 'done' });
         });
     });
 
