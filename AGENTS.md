@@ -8,7 +8,7 @@ A shared TypeScript library for the BongBot family of Discord bots, published as
 
 - Library: TypeScript (ESM)
 - Peer dependency: discord.js
-- Logging storage: SQLite (built-in `node:sqlite` under Node 24+, `bun:sqlite` under Bun)
+- Logging storage: SQLite (the built-in `node:sqlite`, under both Node and Bun)
 - Testing: Vitest (v8 coverage), MSW for HTTP mocking
 
 ## Code Conventions
@@ -24,12 +24,12 @@ The rules in this file are specific to this project and take precedence over the
     - `extended_client.ts` - `ExtendedClient`, the discord.js client with a commands collection
     - `config/` - Environment config (`index.ts`) and bot startup functions (`startups.ts`)
     - `helpers/` - `Caller`, embed and error builders, info card, random file, utilities and shared interfaces
-    - `loggers/` - Logger implementations (file, SQLite, Node and Bun runtime loggers)
+    - `loggers/` - Logger implementations (SQLite, file and console)
     - `services/` - `logging_service.ts`, the `LOGGER` facade
     - `responses/` - Image assets, copied into `dist/` at build time
 - `tests/` - Test files, mirroring the `src/` layout
     - `setup.ts` - Global Vitest setup: mocks `fs` and starts the MSW server
-    - `mocks/` - MSW handlers and server, `bun:sqlite` stand-in
+    - `mocks/` - MSW handlers and server
     - `utils/testSetup.ts` - Shared MSW and console-mock setup helpers
 
 ## Public API
@@ -37,8 +37,7 @@ The rules in this file are specific to this project and take precedence over the
 This package is consumed by the other BongBot repos. Treat `src/index.ts` as its contract:
 
 - Removing or renaming an export, or changing its signature, breaks consumers. Call it out in the PR.
-- The `./runtime-logger` subpath export resolves to the Bun or Node logger at bundle time. Keep both loggers to the same interface.
-- Code must run under both Node and Bun. The minimum Node version is 24 (`engines.node`), because `NodeLogger` uses the built-in `node:sqlite`.
+- Code must run under both Node and Bun. The minimum versions are Node 24 and Bun 1.4 (`engines`), because `SqliteLogger` uses the built-in `node:sqlite`.
 
 ## Important Notes
 
@@ -109,9 +108,8 @@ The `Command` interface in `startups.ts` defines what consumer commands export:
 
 Tests use **Vitest**, which handles TypeScript and ESM natively. Configuration lives in `vitest.config.ts`.
 
-- `tests/setup.ts` runs before every file. It mocks `fs` globally. Logger tests mock their SQLite driver (`node:sqlite` or `bun:sqlite`) in their own file.
+- `tests/setup.ts` runs before every file. It mocks `fs` globally. Logger tests mock `node:sqlite` in their own file.
 - HTTP is mocked with MSW. Add shared handlers in `tests/mocks/handlers.ts`, or override per test with `server.use(...)`.
-- `bun:sqlite` is mapped to `tests/mocks/bun-sqlite.ts`, and `./runtime-logger` to the Node logger.
 
 Vitest conventions:
 
