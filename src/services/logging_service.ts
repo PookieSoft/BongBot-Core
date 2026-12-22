@@ -45,15 +45,22 @@ export default {
      * - strings are logged at debug level as-is
      * - everything else is `JSON.stringify`ed and logged at debug level
      *
+     * Never rejects, so it is safe to call without awaiting it. If logging
+     * fails, the failure and the value go to the console.
+     *
      * @param error Any value to log.
      */
     async log(error: any) {
-        const logger = this.default;
-        if (error instanceof Error) {
-            logger.error(error);
-            return;
+        try {
+            const logger = this.default;
+            if (error instanceof Error) {
+                logger.error(error);
+                return;
+            }
+            logger.debug(typeof error === 'string' ? error : JSON.stringify(error));
+        } catch (failure) {
+            console.error('Failed to log:', failure, error);
         }
-        logger.debug(typeof error === 'string' ? error : JSON.stringify(error));
     },
     /**
      * Registers a custom logger implementation under `name`, making it

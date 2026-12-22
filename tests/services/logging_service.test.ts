@@ -181,6 +181,21 @@ describe('LoggingService', () => {
         });
     });
 
+    describe('when a logger fails to write', () => {
+        it('should report the failure instead of rejecting, as callers do not await log', async () => {
+            const consoleError = vi.spyOn(console, 'error').mockReturnValue();
+            const failure = new Error('disk full');
+            vi.mocked(mockRuntimeLoggerInstance.debug).mockImplementationOnce(() => {
+                throw failure;
+            });
+
+            await expect(LOGGER.log('a message')).resolves.toBeUndefined();
+
+            expect(consoleError).toHaveBeenCalledExactlyOnceWith('Failed to log:', failure, 'a message');
+            consoleError.mockRestore();
+        });
+    });
+
     describe('LoggerService singleton', () => {
         it('should reuse existing file logger connection', async () => {
             process.env.DEFAULT_LOGGER = 'file';
