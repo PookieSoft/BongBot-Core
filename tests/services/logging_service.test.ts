@@ -121,6 +121,36 @@ describe('LoggingService', () => {
         });
     });
 
+    describe('when a logger cannot start', () => {
+        const failToStart = function () {
+            throw new Error('unable to open database file');
+        };
+
+        beforeEach(() => {
+            vi.spyOn(console, 'warn').mockReturnValue();
+            vi.spyOn(console, 'error').mockReturnValue();
+        });
+        afterEach(() => vi.restoreAllMocks());
+
+        it.each([
+            ['default', MockRuntimeLogger],
+            ['file', MockFileLogger],
+        ])('should warn once and log to the console instead of the %s logger', (name, MockLogger) => {
+            process.env.DEFAULT_LOGGER = name;
+            MockLogger.mockImplementationOnce(failToStart);
+            const error = new Error('something broke');
+
+            LOGGER.default.error(error);
+            LOGGER.default.error(error);
+
+            expect(console.warn).toHaveBeenCalledExactlyOnceWith(
+                `Logger "${name}" could not start (unable to open database file), logging to the console instead.`
+            );
+            expect(console.error).toHaveBeenCalledTimes(2);
+            expect(console.error).toHaveBeenLastCalledWith(expect.any(String), error);
+        });
+    });
+
     describe('log method', () => {
         it('should call error method when passed an Error instance', async () => {
             const testError = new Error('Test error message');

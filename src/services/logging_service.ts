@@ -1,4 +1,5 @@
 import { Logger } from '../helpers/interfaces.js';
+import ConsoleLogger from '../loggers/console_logger.js';
 import FileLogger from '../loggers/file_logger.js';
 import RuntimeLogger from '@pookiesoft/bongbot-core/runtime-logger';
 
@@ -26,6 +27,9 @@ export default {
      * - `bun` — SQLite-backed logger used on the Bun runtime. Resolved at
      *   bundle time via the `./runtime-logger` conditional export.
      * - `file` — {@link FileLogger}, useful for local dev.
+     *
+     * If the logger cannot start, usually because there is no `logs` directory,
+     * this warns once and returns a {@link ConsoleLogger}.
      *
      * Only the runtime-appropriate SQLite logger is registered, so the wrong
      * implementation is never present in a bundled build.
@@ -108,11 +112,21 @@ class LoggerService {
             targetName = 'default';
         }
         if (!this.connections.has(targetName)) {
-            const LoggerClass = this.loggerMapping[targetName];
-            this.connections.set(targetName, new LoggerClass());
+            this.connections.set(targetName, this.createLogger(targetName));
         }
 
         return this.connections.get(targetName)!;
+    }
+
+    private createLogger(name: string): Logger {
+        try {
+            return new this.loggerMapping[name]();
+        } catch (error) {
+            console.warn(
+                `Logger "${name}" could not start (${(error as Error).message}), logging to the console instead.`
+            );
+            return new ConsoleLogger();
+        }
     }
 
     register(name: string, LoggerClass: new () => Logger): void {
