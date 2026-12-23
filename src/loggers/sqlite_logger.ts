@@ -7,31 +7,36 @@ import type { SqliteDatabase, SqliteStatement } from '../helpers/open_sqlite_dat
 import Utilities from '../helpers/utilities.js';
 import { ChatInputCommandInteraction } from 'discord.js';
 
+const CREATE_TABLE_SQL = `
+    CREATE TABLE IF NOT EXISTS logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        correlation_id TEXT,
+        session_id TEXT NOT NULL,
+        timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
+        message TEXT NOT NULL,
+        stack TEXT,
+        level TEXT NOT NULL
+    )
+`;
+
+const INSERT_SQL = `
+    INSERT INTO logs (message, stack, level, session_id, correlation_id)
+    VALUES (?, ?, ?, ?, ?)
+`;
+
 /**
  * @class SqliteLogger
  * SQLite-backed logger using the built-in `node:sqlite` module, which Node 24+ and Bun 1.4+ provide.
- * Logs are stored in the 'logs' directory with a database file named after the current date (YYYY-MM-DD.db).
+ * Logs are stored in the 'logs' directory with a database file named after the current UTC date (YYYY-MM-DD.db).
+ * The first write of a new day starts a new file, so each one holds a single day.
  * If database logging fails, it falls back to a legacy file-based logging mechanism.
  */
 export class SqliteLogger implements Logger {
-    private readonly stmt: SqliteStatement;
+    private current: LogFile;
 
-    constructor(private readonly db: SqliteDatabase = openDatabase()) {
-        this.db.exec(`
-            CREATE TABLE IF NOT EXISTS logs (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                correlation_id TEXT,
-                session_id TEXT NOT NULL,
-                timestamp DATETIME DEFAULT CURRENT_TIMESTAMP,
-                message TEXT NOT NULL,
-                stack TEXT,
-                level TEXT NOT NULL
-            )
-        `);
-        this.stmt = this.db.prepare(`
-            INSERT INTO logs (message, stack, level, session_id, correlation_id)
-            VALUES (?, ?, ?, ?, ?)
-        `);
+    /** @param openDatabase Opens the database for a date (YYYY-MM-DD). */
+    constructor(private readonly openDatabase: (date: string) => SqliteDatabase = openLogDatabase) {
+        this.current = this.openFile(Utilities.getCurrentDateISO());
     }
 
     info(message: string, stack?: string, interaction?: ChatInputCommandInteraction): void {
@@ -50,17 +55,42 @@ export class SqliteLogger implements Logger {
     }
 
     close(): void {
-        this.db.close();
+        this.current.database.close();
     }
 
     private log(message: string, stack: string | undefined, level: string, interaction_id?: string): void {
+        this.rotate();
         try {
-            this.stmt.run(message, stack || null, level, process.env.SESSION_ID!, interaction_id || null);
+            this.current.insert.run(message, stack || null, level, process.env.SESSION_ID!, interaction_id || null);
         } catch (err) {
             console.error('Failed to log to DB:', err, 'falling back to legacy file logger');
             this.logLegacy(message, stack).catch((error) => {
                 console.error('Failed to log to legacy file:', error);
             });
+        }
+    }
+
+    /** Moves to a new file on the first write of each day (UTC). */
+    private rotate(): void {
+        const date = Utilities.getCurrentDateISO();
+        const previous = this.current;
+        if (date === previous.date) return;
+        try {
+            this.current = this.openFile(date);
+            previous.database.close();
+        } catch (error) {
+            console.error(`Cannot rotate the log database, still writing to ${this.current.date}.db:`, error);
+        }
+    }
+
+    private openFile(date: string): LogFile {
+        const database = this.openDatabase(date);
+        try {
+            database.exec(CREATE_TABLE_SQL);
+            return { date, database, insert: database.prepare(INSERT_SQL) };
+        } catch (error) {
+            database.close();
+            throw error;
         }
     }
 
@@ -84,8 +114,14 @@ export class SqliteLogger implements Logger {
     }
 }
 
-function openDatabase(): SqliteDatabase {
-    const dbPath = path.join(process.cwd(), 'logs', `${Utilities.getCurrentDateISO()}.db`);
+function openLogDatabase(date: string): SqliteDatabase {
+    const dbPath = path.join(process.cwd(), 'logs', `${date}.db`);
     console.log('Initializing SqliteLogger with DB path:', dbPath);
     return new DatabaseSync(dbPath, { timeout: SQLITE_BUSY_TIMEOUT_MS });
+}
+
+interface LogFile {
+    date: string;
+    database: SqliteDatabase;
+    insert: SqliteStatement;
 }

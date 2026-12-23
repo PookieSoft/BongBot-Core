@@ -63,7 +63,7 @@ describe('SqliteLogger', () => {
         vi.resetModules();
         const { SqliteLogger } = await import('../../src/loggers/sqlite_logger.js');
 
-        logger = new SqliteLogger(mockDb);
+        logger = new SqliteLogger(() => mockDb);
     });
 
     afterEach(() => {
