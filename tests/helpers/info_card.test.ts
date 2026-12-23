@@ -1,4 +1,4 @@
-import { vi, describe, test, expect, beforeEach } from 'vitest';
+import { vi, describe, test, expect, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { setupStandardTestEnvironment, server } from '../utils/testSetup.js';
 import type { ExtendedClient, GithubInfo } from '../../src/helpers/interfaces.js';
@@ -162,6 +162,42 @@ describe('infoCard helper', () => {
         expect(card).toBeDefined();
         expect(card.data.description).toContain('N/A');
         expect(card.data.description).toContain('Could not fetch from API.');
+    });
+
+    describe('when systemd has replaced the slashes in the branch name', () => {
+        const REPO_URL = 'https://api.github.com/repos/Mirasii/BongBot';
+
+        beforeEach(() => vi.stubEnv('BRANCH', 'fix-info-card'));
+        afterEach(() => vi.unstubAllEnvs());
+
+        test('finds the branch that it stands for', async () => {
+            const commit = { sha: 'def5678901', commit: { message: 'Fix the card' } };
+            mockBranches(HttpResponse.json([{ name: 'main' }, { name: 'fix/info-card' }]));
+            server.use(http.get(`${REPO_URL}/branches/fix/info-card`, () => HttpResponse.json({ commit })));
+
+            expect(await infoCard.getRepoInfoFromAPI('Mirasii', 'BongBot')).toMatchObject({
+                branchName: 'fix/info-card',
+                shortHash: 'def5678',
+                commitMessage: 'Fix the card',
+            });
+        });
+
+        test.each([
+            ['no branch matches', () => HttpResponse.json([{ name: 'main' }])],
+            ['the branches cannot be listed', () => new HttpResponse(null, { status: 500 })],
+        ])('shows N/A when %s', async (_description, respond) => {
+            mockBranches(respond());
+            const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+            expect(await infoCard.getRepoInfoFromAPI('Mirasii', 'BongBot')).toMatchObject({ branchName: 'N/A' });
+            expect(warn).toHaveBeenCalledWith(expect.stringContaining('Branches fetch failed: Not Found'));
+        });
+
+        function mockBranches(list: Response) {
+            server.use(
+                http.get(`${REPO_URL}/branches/fix-info-card`, () => new HttpResponse(null, { status: 404 })),
+                http.get(`${REPO_URL}/branches`, () => list)
+            );
+        }
     });
 
     test('generateCard should handle missing bot avatar gracefully', async () => {
