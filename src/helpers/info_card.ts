@@ -10,7 +10,8 @@ const timestamp = Math.floor(Date.now() / 1000);
  * {@link GithubInfo} payload used by the deployment info card.
  *
  * The default branch is read from `process.env.BRANCH` and falls back to
- * `main`. If either API call fails, a sentinel payload containing `'N/A'`
+ * `main`. Slashes in its name may be given as dashes, e.g. `fix-card` for
+ * `fix/card`. If either API call fails, a sentinel payload containing `'N/A'`
  * placeholder values is returned so that bot startup is never blocked by a
  * transient GitHub outage.
  *
@@ -30,7 +31,7 @@ export const getRepoInfoFromAPI = async (owner: string, repo: string) => {
         const tag = tagsData.tag_name;
         const defaultBranch = process.env.BRANCH ?? 'main';
         // 2. Fetch the latest commit from that default branch
-        const branchesResponse = await fetch(`${repoApiUrl}/branches/${defaultBranch}`, { headers });
+        const { branchName, response: branchesResponse } = await fetchBranch(repoApiUrl, defaultBranch, headers);
         if (!branchesResponse.ok) throw new Error(`Branches fetch failed: ${branchesResponse.statusText}`);
         const branchesData: GithubBranchResponse = (await branchesResponse.json()) as GithubBranchResponse;
         const latestCommit = branchesData.commit;
@@ -41,7 +42,7 @@ export const getRepoInfoFromAPI = async (owner: string, repo: string) => {
             repoUrl: `https://github.com/${owner}/${repo}`,
             owner: owner,
             repo: repo,
-            branchName: defaultBranch,
+            branchName,
             commitUrl: `https://github.com/${owner}/${repo}/commit/${shortHash}`,
             shortHash: shortHash,
             commitMessage,
@@ -61,6 +62,17 @@ export const getRepoInfoFromAPI = async (owner: string, repo: string) => {
         };
     }
 };
+
+/** systemd turns `fix/card` into `fix-card` in the names of the dev services, which they pass on as the branch */
+async function fetchBranch(repoApiUrl: string, branch: string, headers: Record<string, string>) {
+    const response = await fetch(`${repoApiUrl}/branches/${branch}`, { headers });
+    if (response.status !== 404) return { branchName: branch, response };
+    const listResponse = await fetch(`${repoApiUrl}/branches?per_page=100`, { headers });
+    const branches = listResponse.ok ? ((await listResponse.json()) as { name: string }[]) : [];
+    const match = branches.find(({ name }) => name.replaceAll('/', '-') === branch);
+    if (!match) return { branchName: branch, response };
+    return { branchName: match.name, response: await fetch(`${repoApiUrl}/branches/${match.name}`, { headers }) };
+}
 
 /**
  * Builds the BongBot "deployment info" embed shown when the bot comes online.
