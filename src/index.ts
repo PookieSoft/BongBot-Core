@@ -21,6 +21,8 @@ export type {
     Logger,
 } from './helpers/interfaces.js';
 
+export type { LogEntry, LogLevel, LogPage, LogPosition, LogQuery } from './loggers/types.js';
+
 // Services
 export { default as LOGGER } from './services/logging_service.js';
 

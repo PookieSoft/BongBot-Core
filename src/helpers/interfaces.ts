@@ -1,4 +1,5 @@
 import type { ChatInputCommandInteraction, Client, Collection } from 'discord.js';
+import type { LogEntry, LogPage, LogPosition, LogQuery } from '../loggers/types.js';
 
 export interface ExtendedClient extends Client {
     version: string;
@@ -35,5 +36,9 @@ export interface Logger {
     info(message: string, stack?: string, interaction?: ChatInputCommandInteraction): void;
     debug(message: string, stack?: string, interaction?: ChatInputCommandInteraction): void;
     error(error: Error, interaction?: ChatInputCommandInteraction): void;
+    /** Reads a page of saved entries. Left out by loggers that cannot read back what they wrote. */
+    read?(query: LogQuery): LogPage;
+    /** Reads one entry, or returns `undefined` if it is gone. Goes with `read`. */
+    readEntry?(position: LogPosition): LogEntry | undefined;
     close?(): void;
 }

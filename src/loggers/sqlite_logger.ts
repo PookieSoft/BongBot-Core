@@ -5,6 +5,8 @@ import { Logger } from '../helpers/interfaces.js';
 import { SQLITE_BUSY_TIMEOUT_MS } from '../helpers/open_sqlite_database.js';
 import type { SqliteDatabase, SqliteStatement } from '../helpers/open_sqlite_database.js';
 import Utilities from '../helpers/utilities.js';
+import { SqliteLogReader } from './sqlite_log_reader.js';
+import type { LogEntry, LogPage, LogPosition, LogQuery } from './types.js';
 import { ChatInputCommandInteraction } from 'discord.js';
 
 const CREATE_TABLE_SQL = `
@@ -34,8 +36,14 @@ const INSERT_SQL = `
 export class SqliteLogger implements Logger {
     private current: LogFile;
 
-    /** @param openDatabase Opens the database for a date (YYYY-MM-DD). */
-    constructor(private readonly openDatabase: (date: string) => SqliteDatabase = openLogDatabase) {
+    /**
+     * @param openDatabase Opens the database for a date (YYYY-MM-DD).
+     * @param reader       Reads the same files back.
+     */
+    constructor(
+        private readonly openDatabase: (date: string) => SqliteDatabase = openLogDatabase,
+        private readonly reader = new SqliteLogReader(getLogsFolder())
+    ) {
         this.current = this.openFile(Utilities.getCurrentDateISO());
     }
 
@@ -52,6 +60,14 @@ export class SqliteLogger implements Logger {
     error(error: Error, interaction?: ChatInputCommandInteraction): void {
         this.log(`${error.message || error}`, error.stack, 'ERROR', interaction?.id);
         console.error(`${Utilities.formatLocalDateTime()} | An Error Occurred - check logs for details.`);
+    }
+
+    read(query: LogQuery): LogPage {
+        return this.reader.read(query);
+    }
+
+    readEntry(position: LogPosition): LogEntry | undefined {
+        return this.reader.readEntry(position);
     }
 
     close(): void {
@@ -95,8 +111,7 @@ export class SqliteLogger implements Logger {
     }
 
     private async logLegacy(message: string, stack: string | undefined): Promise<void> {
-        const logsDir = path.join(process.cwd(), 'logs');
-        const logFile = path.join(logsDir, `${Utilities.getCurrentDateISO()}.log`);
+        const logFile = path.join(getLogsFolder(), `${Utilities.getCurrentDateISO()}.log`);
         if (
             !(await fsp
                 .access(logFile)
@@ -114,8 +129,12 @@ export class SqliteLogger implements Logger {
     }
 }
 
+function getLogsFolder(): string {
+    return path.join(process.cwd(), 'logs');
+}
+
 function openLogDatabase(date: string): SqliteDatabase {
-    const dbPath = path.join(process.cwd(), 'logs', `${date}.db`);
+    const dbPath = path.join(getLogsFolder(), `${date}.db`);
     console.log('Initializing SqliteLogger with DB path:', dbPath);
     return new DatabaseSync(dbPath, { timeout: SQLITE_BUSY_TIMEOUT_MS });
 }

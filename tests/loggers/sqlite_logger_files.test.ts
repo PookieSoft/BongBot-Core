@@ -113,4 +113,16 @@ describe('SqliteLogger files', () => {
             expect(readMessages(DAY_ONE)).toEqual(['while the disk is full']);
         });
     });
+
+    it('reads back its own entries, from every day', () => {
+        logger = new SqliteLogger();
+        logger.info('before midnight');
+        vi.setSystemTime(new Date(`${DAY_TWO}T00:00:00Z`));
+        logger.info('after midnight');
+
+        const { entries } = logger.read({ limit: 5 });
+
+        expect(entries.map(({ message }) => message)).toEqual(['after midnight', 'before midnight']);
+        expect(logger.readEntry(entries[1].position)).toEqual(entries[1]);
+    });
 });
