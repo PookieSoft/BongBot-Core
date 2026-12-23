@@ -6,6 +6,7 @@ import type {
     Interaction,
     ApplicationCommandDataResolvable,
     ChatInputCommandInteraction,
+    MessageComponentInteraction,
     SlashCommandOptionsOnlyBuilder,
     SlashCommandSubcommandsOnlyBuilder,
     CacheType,
@@ -179,6 +180,10 @@ async function interactionCreateHandler(
     bot: ExtendedClient,
     additionalFunctions: string[]
 ): Promise<void> {
+    if (interaction.isMessageComponent()) {
+        await bot.commands.get(interaction.customId.split(':')[0])?.executeComponent?.(interaction, bot);
+        return;
+    }
     if (!interaction.isCommand()) {
         return;
     }
@@ -348,6 +353,11 @@ export interface Command {
      * `interaction.followUp(...)`.
      */
     execute(interaction: ChatInputCommandInteraction<CacheType>, client: any): Promise<any>;
+    /**
+     * Called when a user presses a button or uses a menu whose custom ID starts with this command's name
+     * and a colon, e.g. `logs:entry`. Leave it out if the command collects its own components.
+     */
+    executeComponent?(interaction: MessageComponentInteraction, client: any): Promise<void>;
     /** Arbitrary hook functions referenced by `additionalFunctions` in {@link BotStartConfig}. */
     [key: string]: any;
 }

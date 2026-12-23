@@ -146,6 +146,7 @@ function buildMockInteraction(
 
     const interaction: any = {
         isCommand: vi.fn(() => isCommand),
+        isMessageComponent: vi.fn(() => false),
         commandName,
         replied,
         deferReply: vi.fn<any>().mockResolvedValue(undefined),
@@ -807,6 +808,45 @@ describe('startups', () => {
             // Verification: It should exit before reaching generateCard or channel.messages.fetch
             expect(mockGenerateCard).not.toHaveBeenCalled();
             expect(weirdChannel.messages.fetch).not.toHaveBeenCalled();
+        });
+    });
+
+    // ── Buttons and menus ───────────────────────────────────────────────────────
+    describe('message components', () => {
+        const executeComponent = vi.fn<any>();
+        const press = (customId: string) => ({ isCommand: () => false, isMessageComponent: () => true, customId });
+
+        beforeEach(async () => {
+            await startBot({ owner: 'TestOwner', repo: 'TestRepo', commandBuilder: () => [] });
+            mockBotInstance.commands.set('logs', { executeComponent });
+            mockBotInstance.commands.set('server_control', { execute: vi.fn() });
+        });
+
+        test('should send a component to the command its ID starts with', async () => {
+            const interaction = press('logs:older:2026-12-19:5:ALL');
+
+            await triggerEvent('interactionCreate', interaction);
+
+            expect(executeComponent).toHaveBeenCalledExactlyOnceWith(interaction, mockBotInstance);
+        });
+
+        test.each([
+            ['the command handles its own components', 'server_control:1:menu0'],
+            ['no command has that name', 'logs_other:1'],
+        ])('should leave a component alone if %s', async (_when, customId) => {
+            await triggerEvent('interactionCreate', press(customId));
+
+            expect(executeComponent).not.toHaveBeenCalled();
+            expect(mockLoggerError).not.toHaveBeenCalled();
+        });
+
+        test('should log an error from a component', async () => {
+            const failure = new Error('Unknown interaction');
+            executeComponent.mockRejectedValueOnce(failure);
+
+            await triggerEvent('interactionCreate', press('logs:entry'));
+
+            expect(mockLoggerError).toHaveBeenCalledExactlyOnceWith(failure);
         });
     });
 });

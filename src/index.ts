@@ -1,6 +1,9 @@
 // Config
 export { default, getFilePath, validateRequiredConfig } from './config/index.js';
 
+// Commands
+export { LOGS_COMMAND } from './commands/logs.js';
+
 // Helpers
 export { Caller } from './helpers/caller.js';
 export type { BinaryResponse, ResponseType } from './helpers/caller.js';
