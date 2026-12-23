@@ -57,7 +57,8 @@ describe('SqliteLogger database', () => {
         it('should open a node:sqlite database at a path named after the current date', () => {
             new SqliteLogger();
             expect(MockDatabaseSync).toHaveBeenCalledWith(
-                path.join(process.cwd(), 'logs', `${MOCK_CURRENT_DATE_ISO}.db`)
+                path.join(process.cwd(), 'logs', `${MOCK_CURRENT_DATE_ISO}.db`),
+                { timeout: 5000 }
             );
         });
 

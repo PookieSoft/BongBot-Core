@@ -23,6 +23,7 @@
     "scripts": {
         "build": "tsc && node -e \"import('fs').then(f=>f.cpSync('src/responses','dist/responses',{recursive:true,force:true}))\"",
         "test": "vitest run --coverage",
+        "test:bun": "bun --bun vitest run --coverage.enabled=false tests/loggers tests/commands tests/helpers/open_sqlite_database.test.ts",
         "postinstall": "npm run build || true",
         "_postinstall_note": "TODO: Remove postinstall once all dependent repos have migrated to @pookiesoft/bongbot-core from GitHub Packages"
     },
