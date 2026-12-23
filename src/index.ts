@@ -6,6 +6,8 @@ export { Caller } from './helpers/caller.js';
 export type { BinaryResponse, ResponseType } from './helpers/caller.js';
 export { default as EMBED_BUILDER } from './helpers/embed_builder.js';
 export { buildError, buildUnknownError } from './helpers/error_builder.js';
+export { openSqliteDatabase } from './helpers/open_sqlite_database.js';
+export type { SqliteDatabase, SqliteStatement, SqliteValue } from './helpers/open_sqlite_database.js';
 export { default as getRandomFile } from './helpers/random_file.js';
 export { default as Utilities } from './helpers/utilities.js';
 export { generateCard } from './helpers/info_card.js';
