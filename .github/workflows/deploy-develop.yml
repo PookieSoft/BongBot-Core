@@ -26,8 +26,35 @@ jobs:
             environment: Dev
         secrets: inherit
 
+    # Consumers may run Core under Bun. MSW cannot intercept requests there, so this runs the tests that need no HTTP.
+    test-bun:
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+            packages: read
+        strategy:
+            fail-fast: false
+            matrix:
+                bun-version: ['1.4.0', latest]
+        steps:
+            - uses: actions/checkout@v5
+            - uses: PookieSoft/workflows/.github/actions/setup-runtime@v1
+              with:
+                  runtime: node
+            - uses: PookieSoft/workflows/.github/actions/install-deps@v1
+              with:
+                  runtime: node
+              env:
+                  NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+            - uses: PookieSoft/workflows/.github/actions/setup-runtime@v1
+              with:
+                  runtime: bun
+                  bun-version: ${{ matrix.bun-version }}
+            - name: Run tests under Bun
+              run: bun run test:bun
+
     publish-dev:
-        needs: ci
+        needs: [ci, test-bun]
         if: github.actor != 'dependabot[bot]'
         runs-on: ubuntu-latest
         environment: Dev

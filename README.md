@@ -20,13 +20,44 @@ Install using `npm i @pookiesoft/bongbot-core
 
 ## Requirements
 
-Node 24 or later, or Bun 1.4 or later. Older versions do not have the built-in `node:sqlite` module that the logger uses.
+Node 24 or later, or Bun 1.4 or later. Older versions do not have the built-in `node:sqlite` module that the logger and `openSqliteDatabase` use.
 
 ## Logging
 
 Logs are written to `./logs`, in the bot's working directory. The package does not create this folder. If it is missing, the logger warns once and logs to the console instead.
 
 In Docker, attach a volume to the `logs` folder to keep logs when the container is removed.
+
+The default logger writes to a SQLite database named after the date, such as `logs/2026-12-19.db`. The first write after midnight UTC starts a new file. Core never deletes old files, so set up a clean-up job on the host if you need one.
+
+### Read logs in Discord
+
+`LOGS_COMMAND` adds a `/logs` command, which shows recent logs, newest first. Add it to your bot's commands:
+
+```ts
+import { basicStart, commandBuilder, LOGS_COMMAND } from '@pookiesoft/bongbot-core';
+
+await basicStart('PookieSoft', 'BongBot', (bot) => commandBuilder(bot, [LOGS_COMMAND]));
+```
+
+- **Only the owner of the Discord application can use it,** or any member of the team that owns it. Logs cover every server the bot is in, so server administrators are refused.
+- Replies are only visible to the person who ran the command.
+- Bots that share a `logs` folder also see each other's entries.
+- It needs a logger that can read back its entries. The default one can. The `file` logger cannot, and a custom logger can by adding `read` and `readEntry`.
+
+If your bot does not start through Core, pass button and menu presses whose ID starts with `logs:` to `LOGS_COMMAND.executeComponent(interaction, bot)`.
+
+## SQLite databases
+
+`openSqliteDatabase` opens a database under Node or Bun, and creates the file and its folder if they are missing. If another program has locked the database, it waits up to 5 seconds.
+
+```ts
+import { openSqliteDatabase } from '@pookiesoft/bongbot-core';
+
+const database = openSqliteDatabase('./data/bot.db');
+```
+
+If it cannot open the database, it throws an error that names the path and keeps the original error as its `cause`.
 
 ## Configuration
 

@@ -22,9 +22,10 @@ The rules in this file are specific to this project and take precedence over the
 - `src/` - Main source code
     - `index.ts` - Package exports. Anything consumers use must be exported here
     - `extended_client.ts` - `ExtendedClient`, the discord.js client with a commands collection
+    - `commands/` - Commands any bot can register: `logs.ts`, the owner-only `/logs`
     - `config/` - Environment config (`index.ts`) and bot startup functions (`startups.ts`)
-    - `helpers/` - `Caller`, embed and error builders, info card, random file, utilities and shared interfaces
-    - `loggers/` - Logger implementations (SQLite, file and console)
+    - `helpers/` - `Caller`, embed and error builders, info card, random file, SQLite opener, utilities and shared interfaces
+    - `loggers/` - Logger implementations (SQLite, file and console), the SQLite log reader, and the log types
     - `services/` - `logging_service.ts`, the `LOGGER` facade
     - `responses/` - Image assets, copied into `dist/` at build time
 - `tests/` - Test files, mirroring the `src/` layout
@@ -75,6 +76,9 @@ npm run build
 # Run all tests with coverage
 npm test
 
+# Run the tests that need no HTTP under Bun (MSW cannot intercept requests there)
+npm run test:bun
+
 # Run a single test file
 npx vitest run tests/helpers/caller.test.ts
 
@@ -103,12 +107,13 @@ The `Command` interface in `startups.ts` defines what consumer commands export:
 - `data`: SlashCommandBuilder definition
 - `execute(interaction, bot)`: Main handler for slash commands
 - `fullDesc`: Object with `description` and `options` for the help command
+- `executeComponent(interaction, bot)` (optional): Handles buttons and menus whose custom ID starts with the command's name and a colon
 
 ### Testing Setup
 
 Tests use **Vitest**, which handles TypeScript and ESM natively. Configuration lives in `vitest.config.ts`.
 
-- `tests/setup.ts` runs before every file. It mocks `fs` globally. Logger tests mock `node:sqlite` in their own file.
+- `tests/setup.ts` runs before every file. It mocks `fs` globally. Tests that need real files call `vi.unmock('fs')` and use a temporary folder.
 - HTTP is mocked with MSW. Add shared handlers in `tests/mocks/handlers.ts`, or override per test with `server.use(...)`.
 
 Vitest conventions:
