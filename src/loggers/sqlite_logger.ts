@@ -2,18 +2,10 @@ import path from 'path';
 import fsp from 'fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { Logger } from '../helpers/interfaces.js';
+import { SQLITE_BUSY_TIMEOUT_MS } from '../helpers/open_sqlite_database.js';
+import type { SqliteDatabase, SqliteStatement } from '../helpers/open_sqlite_database.js';
 import Utilities from '../helpers/utilities.js';
 import { ChatInputCommandInteraction } from 'discord.js';
-
-export interface SqliteStatement {
-    run(...params: unknown[]): unknown;
-}
-
-export interface SqliteDatabase {
-    exec(sql: string): void;
-    prepare(sql: string): SqliteStatement;
-    close(): void;
-}
 
 /**
  * @class SqliteLogger
@@ -63,7 +55,7 @@ export class SqliteLogger implements Logger {
 
     private log(message: string, stack: string | undefined, level: string, interaction_id?: string): void {
         try {
-            this.stmt.run(message, stack || null, level, process.env.SESSION_ID, interaction_id || null);
+            this.stmt.run(message, stack || null, level, process.env.SESSION_ID!, interaction_id || null);
         } catch (err) {
             console.error('Failed to log to DB:', err, 'falling back to legacy file logger');
             this.logLegacy(message, stack).catch((error) => {
@@ -95,5 +87,5 @@ export class SqliteLogger implements Logger {
 function openDatabase(): SqliteDatabase {
     const dbPath = path.join(process.cwd(), 'logs', `${Utilities.getCurrentDateISO()}.db`);
     console.log('Initializing SqliteLogger with DB path:', dbPath);
-    return new DatabaseSync(dbPath) as SqliteDatabase;
+    return new DatabaseSync(dbPath, { timeout: SQLITE_BUSY_TIMEOUT_MS });
 }
