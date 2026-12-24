@@ -2,9 +2,12 @@ name: PR CI & Test (Dependabot)
 
 # Thin caller for PookieSoft/workflows dependabot-pr-ci. Library-only repo:
 # label cleanup + tests, no Docker.
+#
+# Uses pull_request, because GitHub blocks pull_request_target in public repos by default. Dependabot runs
+# start with a read-only token, and the permissions below raise it. Pull requests from forks stay read-only.
 
 on:
-    pull_request_target:
+    pull_request:
         types: [opened, synchronize, reopened]
         branches: [main]
 
@@ -33,10 +36,13 @@ jobs:
         needs: ci
         if: github.actor == 'dependabot[bot]' && github.event.pull_request.user.login == 'dependabot[bot]'
         runs-on: ubuntu-latest
+        timeout-minutes: 30
         permissions:
             actions: write
+            checks: read
             contents: write
             pull-requests: write
+            statuses: read
         steps:
             - name: Fetch Dependabot metadata
               id: metadata
@@ -50,9 +56,22 @@ jobs:
                   GH_TOKEN: ${{ github.token }}
                   PR_URL: ${{ github.event.pull_request.html_url }}
                   REPO: ${{ github.repository }}
+                  HEAD_SHA: ${{ github.event.pull_request.head.sha }}
               run: |
+                  # Wait for every other check, as the Bun tests and security scan are not required ones.
+                  # gh exits non-zero while checks are pending or failed, so read the result instead.
+                  while true; do
+                      buckets=$(gh pr checks "$PR_URL" --json name,bucket --jq '.[] | select(.name != "auto-merge") | .bucket' || true)
+                      if grep -qE '^(fail|cancel)$' <<< "$buckets"; then
+                          echo "A check failed, so this PR is left open."
+                          exit 1
+                      fi
+                      if [ -n "$buckets" ] && ! grep -q '^pending$' <<< "$buckets"; then
+                          break
+                      fi
+                      sleep 15
+                  done
                   gh pr review "$PR_URL" --approve --body "CI passed. Auto-approving Dependabot update."
-                  # Wait for the other required checks (e.g. ci / build-and-test, which skips for Dependabot)
-                  gh pr checks "$PR_URL" --required --watch --fail-fast
-                  gh pr merge "$PR_URL" --merge
+                  # Merge only the commit that was tested
+                  gh pr merge "$PR_URL" --merge --match-head-commit "$HEAD_SHA"
                   gh workflow run deploy.yml -R "$REPO" --ref main

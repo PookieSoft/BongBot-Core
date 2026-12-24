@@ -10,3 +10,8 @@ updates:
     schedule:
       interval: "weekly"
     labels: []
+    # One PR for all minor and patch updates. main only accepts up-to-date branches, so separate PRs would
+    # block each other after the first auto-merge. Major updates still get their own PRs, for a human to review.
+    groups:
+      minor-and-patch:
+        update-types: ["minor", "patch"]
