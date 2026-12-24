@@ -1,3 +1,5 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { delay, http, HttpResponse } from 'msw';
 import { setupStandardTestEnvironment, server } from '../utils/testSetup.js';
 import { mockBody } from '../mocks/handlers.js';
@@ -281,11 +283,11 @@ describe('caller helper', () => {
     describe('abort signal', () => {
         const REASON = new Error('took too long');
         const instance = new Caller();
-        const requests: [string, (signal: AbortSignal) => Promise<unknown>][] = [
-            ['caller.get', (signal) => caller.get('http://test.com', '/slow', null, {}, 'json', signal)],
-            ['caller.post', (signal) => caller.post('http://test.com', '/slow', {}, {}, signal)],
-            ['Caller.get', (signal) => instance.get('http://test.com', '/slow', null, {}, 'json', signal)],
-            ['Caller.post', (signal) => instance.post('http://test.com', '/slow', {}, {}, signal)],
+        const requests: [string, (signal: AbortSignal, url?: string) => Promise<unknown>][] = [
+            ['caller.get', (signal, url = 'http://test.com') => caller.get(url, '/slow', null, {}, 'json', signal)],
+            ['caller.post', (signal, url = 'http://test.com') => caller.post(url, '/slow', {}, {}, signal)],
+            ['Caller.get', (signal, url = 'http://test.com') => instance.get(url, '/slow', null, {}, 'json', signal)],
+            ['Caller.post', (signal, url = 'http://test.com') => instance.post(url, '/slow', {}, {}, signal)],
         ];
 
         test.each(requests)(
@@ -309,13 +311,20 @@ describe('caller helper', () => {
             '%s stops reading a response that never ends',
             async (_name, send) => {
                 const controller = new AbortController();
-                server.use(
-                    http.all('http://test.com/slow', () => {
-                        setTimeout(() => controller.abort(REASON), 20);
-                        return new HttpResponse(new ReadableStream());
-                    })
-                );
-                await expect(send(controller.signal)).rejects.toBe(REASON);
+                // A real server, because MSW throws when a response it is still streaming is aborted
+                const slowServer = createServer((_request, response) => {
+                    response.writeHead(200, { 'Content-Type': 'application/json' });
+                    response.write('{');
+                    setTimeout(() => controller.abort(REASON), 20);
+                });
+                await new Promise<void>((resolve) => slowServer.listen(0, '127.0.0.1', resolve));
+                const { port } = slowServer.address() as AddressInfo;
+                try {
+                    await expect(send(controller.signal, `http://127.0.0.1:${port}`)).rejects.toBe(REASON);
+                } finally {
+                    slowServer.closeAllConnections();
+                    slowServer.close();
+                }
             },
             1_000
         );
