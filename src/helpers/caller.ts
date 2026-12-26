@@ -18,15 +18,14 @@ export interface BinaryResponse {
  * Network failures and rejected URLs throw other errors, which have no `status`.
  */
 export class HttpError extends Error {
-    readonly status: number;
-    /** How long the server asked callers to wait. Undefined if it did not say, or gave a date instead of seconds. */
-    readonly retryAfterSeconds: number | undefined;
-
-    constructor(status: number, message: string, retryAfterSeconds?: number) {
+    constructor(
+        readonly status: number,
+        message: string,
+        /** How long the server asked callers to wait. Undefined if it did not say, or gave a date instead of seconds. */
+        readonly retryAfterSeconds?: number
+    ) {
         super(message);
         this.name = 'HttpError';
-        this.status = status;
-        this.retryAfterSeconds = retryAfterSeconds;
     }
 }
 
