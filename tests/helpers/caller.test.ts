@@ -126,6 +126,28 @@ describe('caller helper', () => {
             expect(mockLog).toHaveBeenCalledWith('Internal Server Error');
         });
 
+        test.each([401, 404, 429, 500])('should expose the %i status of a failed response', async (status) => {
+            const reply = () => new HttpResponse('Sorry', { status, statusText: 'Failed' });
+            server.use(http.get('http://test.com/api/status', reply), http.post('http://test.com/api/status', reply));
+            const expected = {
+                name: 'HttpError',
+                status,
+                message: `Network response was not ok: ${status} Failed Sorry`,
+            };
+
+            await expect(caller.get('http://test.com', '/api/status')).rejects.toMatchObject(expected);
+            await expect(caller.post('http://test.com', '/api/status')).rejects.toMatchObject(expected);
+        });
+
+        test('should not report a status when no response arrives', async () => {
+            server.use(http.get('http://test.com/api/status', () => HttpResponse.error()));
+
+            const error = await caller.get('http://test.com', '/api/status').catch((reason) => reason);
+
+            expect(error).toBeInstanceOf(Error);
+            expect(error).not.toHaveProperty('status');
+        });
+
         test('should handle 204 No Content response', async () => {
             server.use(
                 http.get('http://test.com/api/no-content', () => {

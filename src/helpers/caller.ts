@@ -13,6 +13,20 @@ export interface BinaryResponse {
     contentType: string | null;
 }
 
+/**
+ * Thrown by {@link Caller} when the server answers with a non-`2xx` status.
+ * Network failures and rejected URLs throw other errors, which have no `status`.
+ */
+export class HttpError extends Error {
+    readonly status: number;
+
+    constructor(status: number, message: string) {
+        super(message);
+        this.name = 'HttpError';
+        this.status = status;
+    }
+}
+
 const MAX_ERROR_BODY_LENGTH = 500;
 const BINARY_CONTENT_TYPE = /^(?:image|video|audio)\/|^application\/octet-stream/i;
 
@@ -24,7 +38,7 @@ const BINARY_CONTENT_TYPE = /^(?:image|video|audio)\/|^application\/octet-stream
  *
  * Responses with a `2xx` status are parsed as JSON, or returned as raw bytes
  * when `responseType` is `'binary'`; `204` / empty responses return `null`;
- * non-`ok` responses throw with the status and body text.
+ * non-`ok` responses throw an {@link HttpError} with the status and body text.
  */
 export class Caller {
     /**
@@ -52,7 +66,7 @@ export class Caller {
      * @param responseType `'binary'` returns a {@link BinaryResponse} instead of parsed JSON.
      * @param signal   Optional signal that cancels the request.
      * @returns The parsed JSON body, a {@link BinaryResponse}, or `null` for empty responses.
-     * @throws {Error} When the response status is not OK, or the signal's reason when it is aborted.
+     * @throws {HttpError} When the response status is not OK. An aborted request throws the signal's reason.
      */
     async get(
         url: string,
@@ -75,7 +89,7 @@ export class Caller {
      * @param body     Value passed through `JSON.stringify` before sending.
      * @param signal   Optional signal that cancels the request.
      * @returns The parsed JSON body, or `null` for empty responses.
-     * @throws {Error} When the response status is not OK, or the signal's reason when it is aborted.
+     * @throws {HttpError} When the response status is not OK. An aborted request throws the signal's reason.
      */
     async post(
         url: string,
@@ -151,7 +165,10 @@ async function makeCallout(
                 return await response.json();
             }
             text = await describeErrorBody(response);
-            throw new Error(`Network response was not ok: ${response.status} ${response.statusText} ${text}`);
+            throw new HttpError(
+                response.status,
+                `Network response was not ok: ${response.status} ${response.statusText} ${text}`
+            );
         })
         .finally(() => {
             if (text) {

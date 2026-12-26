@@ -42,7 +42,7 @@ This package is consumed by the other BongBot repos. Treat `src/index.ts` as its
 
 ## Important Notes
 
-- API calls should use `Caller` (it carries the SSRF protection)
+- API calls should use `Caller` (it carries the SSRF protection). It throws `HttpError`, with a `status`, for a non-`2xx` response
 - New components should have an accompanying test file and aim for 100% coverage
 - Dependency Injection should be used to reduce individual complexity
 
