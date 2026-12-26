@@ -139,6 +139,21 @@ describe('caller helper', () => {
             await expect(caller.post('http://test.com', '/api/status')).rejects.toMatchObject(expected);
         });
 
+        test.each([
+            ['30', 30],
+            ['0', 0],
+            ['Wed, 21 Oct 2026 07:28:00 GMT', undefined],
+            [undefined, undefined],
+        ])('should read a Retry-After header of %s as %s seconds', async (header, seconds) => {
+            const headers: Record<string, string> = header === undefined ? {} : { 'Retry-After': header };
+            server.use(http.get('http://test.com/api/busy', () => new HttpResponse('Busy', { status: 429, headers })));
+
+            const error = await caller.get('http://test.com', '/api/busy').catch((reason) => reason);
+
+            expect(error.status).toBe(429);
+            expect(error.retryAfterSeconds).toBe(seconds);
+        });
+
         test('should not report a status when no response arrives', async () => {
             server.use(http.get('http://test.com/api/status', () => HttpResponse.error()));
 

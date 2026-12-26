@@ -18,12 +18,14 @@ export interface BinaryResponse {
  * Network failures and rejected URLs throw other errors, which have no `status`.
  */
 export class HttpError extends Error {
-    readonly status: number;
-
-    constructor(status: number, message: string) {
+    constructor(
+        readonly status: number,
+        message: string,
+        /** How long the server asked callers to wait. Undefined if it did not say, or gave a date instead of seconds. */
+        readonly retryAfterSeconds?: number
+    ) {
         super(message);
         this.name = 'HttpError';
-        this.status = status;
     }
 }
 
@@ -165,9 +167,11 @@ async function makeCallout(
                 return await response.json();
             }
             text = await describeErrorBody(response);
+            const retryAfter = response.headers.get('retry-after');
             throw new HttpError(
                 response.status,
-                `Network response was not ok: ${response.status} ${response.statusText} ${text}`
+                `Network response was not ok: ${response.status} ${response.statusText} ${text}`,
+                retryAfter && /^\d+$/.test(retryAfter) ? Number(retryAfter) : undefined
             );
         })
         .finally(() => {
