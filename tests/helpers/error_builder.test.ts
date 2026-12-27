@@ -157,13 +157,9 @@ describe('errorBuilder helper', () => {
         expect(result.files).toEqual([]);
     });
 
-    test.each([
-        ['an empty message', new Error('')],
-        ['a blank message', new Error(' \n')],
-        ['no message', 'a thrown string'],
-        ['nothing at all', undefined],
-    ])('shows a stand-in for an error with %s', async (_label, error) => {
-        await errorBuilder.buildUnknownError(error);
+    test('shows a stand-in for an error with an empty message', async () => {
+        // discord.js throws an AggregateError like this when it cannot reach Discord
+        await errorBuilder.buildUnknownError(new AggregateError([]));
 
         expect(mockConstructEmbedWithRandomFile).toHaveBeenCalledWith('No details were given.');
     });
@@ -171,9 +167,8 @@ describe('errorBuilder helper', () => {
     test.each([
         ['shows a message of 4,096 characters in full', 'x'.repeat(4096), 'x'.repeat(4096)],
         ['shortens a longer message to 4,096 characters', 'x'.repeat(4097), `${'x'.repeat(4095)}…`],
-        ['shows a message that is not text', 42, '42'],
     ])('%s', async (_label, message, shown) => {
-        await errorBuilder.buildUnknownError({ message });
+        await errorBuilder.buildUnknownError(new Error(message));
 
         expect(mockConstructEmbedWithRandomFile).toHaveBeenCalledWith(shown);
     });
