@@ -35,14 +35,16 @@ function getState(): ShutdownState {
     const state: ShutdownState = { cleanups: [] };
     shared[STATE_KEY] = state;
     for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-        process.once(signal, () => runCleanups(state, signal));
+        process.prependOnceListener(signal, () => runCleanups(state, signal));
     }
     return state;
 }
 
 async function runCleanups({ cleanups }: ShutdownState, signal: 'SIGINT' | 'SIGTERM'): Promise<void> {
+    // Checked before any waiting, because a handler added with process.once() is gone after it has run
+    const botHandlesSignal = process.listenerCount(signal) > 0;
     await Promise.all(cleanups.map(({ name, close }) => runStep(`closing ${name}`, COMMANDS_LIMIT_SECONDS, close)));
-    process.exit(128 + constants.signals[signal]);
+    if (!botHandlesSignal) process.exit(128 + constants.signals[signal]);
 }
 
 async function shutDown(bot: ExtendedClient): Promise<void> {

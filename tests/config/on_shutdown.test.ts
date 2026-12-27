@@ -40,4 +40,20 @@ describe('onShutdown', () => {
 
         expect(steps).toEqual(['close chat', 'close quotes', `exit ${code}`]);
     });
+
+    test.each(['before', 'after'])(
+        'leaves exiting to a bot that added its own handler %s the package',
+        async (when) => {
+            const { onShutdown } = await loadCore();
+            const addBotHandler = () => process.once('SIGTERM', () => void steps.push('bot handler'));
+            if (when === 'before') addBotHandler();
+            onShutdown('quotes', () => void steps.push('close quotes'));
+            if (when === 'after') addBotHandler();
+
+            await stopWith('SIGTERM');
+
+            // Closing starts first, so that a bot that exits at once cannot skip it
+            expect(steps).toEqual(['close quotes', 'bot handler']);
+        }
+    );
 });
