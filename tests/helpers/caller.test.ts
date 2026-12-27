@@ -423,6 +423,29 @@ describe('caller helper', () => {
 
             await expect(opening).rejects.toThrow('Could not open the websocket.');
         });
+
+        test.each([
+            ['is not encrypted', 'ws://node.example.com/ws', '8.8.8.8', 'Server URL must use WSS protocol.'],
+            ['is private', url, '10.0.0.1', 'Server URL resolves to a private or reserved IP address.'],
+        ])('should not connect when the address %s', async (_label, address, ip, message) => {
+            mockResolve4.mockResolvedValue([ip]);
+            const webSocket = vi.fn(FakeWebSocket);
+            vi.stubGlobal('WebSocket', webSocket);
+
+            const { opening } = await openSocket(address);
+
+            expect(webSocket).not.toHaveBeenCalled();
+            await expect(opening).rejects.toThrow(message);
+        });
+
+        test('should connect to a host that is not in the allowed hosts list', async () => {
+            process.env.PTERODACTYL_ALLOWED_HOSTS = 'panel.example.com';
+            const { opening } = await openSocket(url);
+
+            socket.dispatchEvent(new Event('open'));
+
+            await expect(opening).resolves.toBe(socket);
+        });
     });
 
     describe('validateServerSSRF', () => {
