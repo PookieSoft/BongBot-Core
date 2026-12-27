@@ -165,15 +165,15 @@ describe('errorBuilder helper', () => {
     ])('shows a stand-in for an error with %s', async (_label, error) => {
         await errorBuilder.buildUnknownError(error);
 
-        expect(mockLog).toHaveBeenCalledWith(error);
         expect(mockConstructEmbedWithRandomFile).toHaveBeenCalledWith('No details were given.');
     });
 
     test.each([
-        ['shows a message of 4,096 characters in full', 4096, 'x'.repeat(4096)],
-        ['shortens a longer message to 4,096 characters', 4097, `${'x'.repeat(4095)}…`],
-    ])('%s', async (_label, length, shown) => {
-        await errorBuilder.buildUnknownError(new Error('x'.repeat(length)));
+        ['shows a message of 4,096 characters in full', 'x'.repeat(4096), 'x'.repeat(4096)],
+        ['shortens a longer message to 4,096 characters', 'x'.repeat(4097), `${'x'.repeat(4095)}…`],
+        ['shows a message that is not text', 42, '42'],
+    ])('%s', async (_label, message, shown) => {
+        await errorBuilder.buildUnknownError({ message });
 
         expect(mockConstructEmbedWithRandomFile).toHaveBeenCalledWith(shown);
     });

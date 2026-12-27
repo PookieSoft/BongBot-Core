@@ -56,7 +56,7 @@ async function buildErrorHelper(error: any, errorMessage: string) {
 
 /** Discord rejects an embed whose description is empty or too long. */
 function describeError(error: any): string {
-    const message = error?.message?.trim() || 'No details were given.';
+    const message = String(error?.message ?? '').trim() || 'No details were given.';
     if (message.length <= MAX_DESCRIPTION_LENGTH) return message;
     return `${message.slice(0, MAX_DESCRIPTION_LENGTH - 1)}…`;
 }
