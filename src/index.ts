@@ -32,3 +32,4 @@ export { default as LOGGER } from './services/logging_service.js';
 // Startups
 export { basicStart, startWithHandlers, startWithFunctions, startBot, commandBuilder } from './config/startups.js';
 export type { Command, BotStartConfig } from './config/startups.js';
+export { onShutdown } from './config/shutdown.js';

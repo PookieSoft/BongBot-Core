@@ -1,9 +1,24 @@
+import { constants } from 'node:os';
 import type { ExtendedClient } from '../extended_client.js';
 import LOGGER from '../services/logging_service.js';
 
 /** Together these stay under the 10 seconds Docker waits before it kills a container. */
 const COMMANDS_LIMIT_SECONDS = 5;
 const DISCONNECT_LIMIT_SECONDS = 2;
+
+/** Packages bundle their own copy of Core, and every copy shares the state under this key. Keep its shape stable. */
+const STATE_KEY = Symbol.for('@pookiesoft/bongbot-core/shutdown');
+
+/**
+ * Runs `close` when the process receives `SIGINT` or `SIGTERM`. Packages call this when they open something,
+ * such as a database, so the bot that uses them does not have to close it.
+ *
+ * @param name  What is being closed, for the log entry if it fails.
+ * @param close Must be safe to call twice.
+ */
+export function onShutdown(name: string, close: () => void | Promise<void>): void {
+    getState().cleanups.push({ name, close });
+}
 
 /**
  * On `SIGINT` or `SIGTERM`, closes every command that has a `close` method, disconnects from Discord,
@@ -12,6 +27,22 @@ const DISCONNECT_LIMIT_SECONDS = 2;
  */
 export function closeOnStopSignal(bot: ExtendedClient): void {
     for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => shutDown(bot));
+}
+
+function getState(): ShutdownState {
+    const shared = globalThis as { [STATE_KEY]?: ShutdownState };
+    if (shared[STATE_KEY]) return shared[STATE_KEY];
+    const state: ShutdownState = { cleanups: [] };
+    shared[STATE_KEY] = state;
+    for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+        process.once(signal, () => runCleanups(state, signal));
+    }
+    return state;
+}
+
+async function runCleanups({ cleanups }: ShutdownState, signal: 'SIGINT' | 'SIGTERM'): Promise<void> {
+    await Promise.all(cleanups.map(({ name, close }) => runStep(`closing ${name}`, COMMANDS_LIMIT_SECONDS, close)));
+    process.exit(128 + constants.signals[signal]);
 }
 
 async function shutDown(bot: ExtendedClient): Promise<void> {
@@ -43,4 +74,8 @@ async function runStep(name: string, limitSeconds: number, step: () => void | Pr
     } finally {
         clearTimeout(timer);
     }
+}
+
+interface ShutdownState {
+    cleanups: { name: string; close: () => void | Promise<void> }[];
 }
