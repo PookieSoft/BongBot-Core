@@ -10,8 +10,21 @@ export function closeOnStopSignal(bot: ExtendedClient): void {
 }
 
 async function shutDown(bot: ExtendedClient): Promise<void> {
-    await Promise.all([...bot.commands.values()].map((command) => command.close?.()));
-    await bot.destroy();
-    LOGGER.closeAll();
+    await Promise.all([...bot.commands.values()].map((command) => runStep(bot, () => command.close?.())));
+    await runStep(bot, () => bot.destroy());
+    try {
+        LOGGER.closeAll();
+    } catch (error) {
+        console.error('Failed to close the loggers:', error);
+    }
     process.exit(0);
+}
+
+/** Logs a failure instead of throwing it, so the steps after this one still run. */
+async function runStep(bot: ExtendedClient, step: () => void | Promise<void>): Promise<void> {
+    try {
+        await step();
+    } catch (error) {
+        bot.logger.error(error as Error);
+    }
 }

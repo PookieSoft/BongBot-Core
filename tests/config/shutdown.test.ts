@@ -2,6 +2,11 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { closeOnStopSignal } from '../../src/config/shutdown.js';
 import LOGGER from '../../src/services/logging_service.js';
 
+const failure = new Error('failed');
+const throwError = () => {
+    throw failure;
+};
+
 describe('closeOnStopSignal', () => {
     let steps: string[];
     let bot: any;
@@ -39,5 +44,30 @@ describe('closeOnStopSignal', () => {
         await stopWith(signal);
 
         expect(steps).toEqual(['close sync', 'close slow', 'disconnect', 'close loggers', 'exit 0']);
+    });
+
+    test.each([
+        ['a command throws', () => (bot.commands.get('sync').close = throwError)],
+        ['a command rejects', () => (bot.commands.get('sync').close = async () => throwError())],
+        ['disconnecting rejects', () => bot.destroy.mockImplementation(async () => throwError())],
+    ])('logs the error and finishes the other steps when %s', async (_label, breakStep) => {
+        breakStep();
+
+        await stopWith('SIGTERM');
+
+        expect(bot.logger.error).toHaveBeenCalledExactlyOnceWith(failure);
+        expect(bot.destroy).toHaveBeenCalled();
+        expect(steps).toContain('close slow');
+        expect(steps.slice(-2)).toEqual(['close loggers', 'exit 0']);
+    });
+
+    test('exits when the loggers cannot be closed', async () => {
+        vi.mocked(LOGGER.closeAll).mockImplementation(throwError);
+        const consoleError = vi.spyOn(console, 'error').mockReturnValue();
+
+        await stopWith('SIGTERM');
+
+        expect(consoleError).toHaveBeenCalledWith('Failed to close the loggers:', failure);
+        expect(steps.at(-1)).toBe('exit 0');
     });
 });
