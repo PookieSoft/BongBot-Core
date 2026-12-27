@@ -3,6 +3,7 @@ import { closeOnStopSignal } from '../../src/config/shutdown.js';
 import LOGGER from '../../src/services/logging_service.js';
 
 const failure = new Error('failed');
+const never = () => new Promise<void>(() => {});
 const throwError = () => {
     throw failure;
 };
@@ -29,6 +30,7 @@ describe('closeOnStopSignal', () => {
     });
 
     afterEach(() => {
+        vi.useRealTimers();
         vi.restoreAllMocks();
     });
 
@@ -69,5 +71,24 @@ describe('closeOnStopSignal', () => {
 
         expect(consoleError).toHaveBeenCalledWith('Failed to close the loggers:', failure);
         expect(steps.at(-1)).toBe('exit 0');
+    });
+
+    test.each([
+        ['closing the sync command', 5_000, () => (bot.commands.get('sync').close = never)],
+        ['disconnecting from Discord', 2_000, () => bot.destroy.mockImplementation(never)],
+    ])('stops waiting for %s after %i ms', async (name, limit, hang) => {
+        vi.useFakeTimers();
+        hang();
+        const stopped = stopWith('SIGTERM');
+
+        await vi.advanceTimersByTimeAsync(limit - 1);
+        expect(process.exit).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(1);
+
+        expect(process.exit).toHaveBeenCalledWith(0);
+        expect(bot.logger.error).toHaveBeenCalledExactlyOnceWith(
+            new Error(`Gave up on ${name} after ${limit / 1000} seconds`)
+        );
+        await stopped;
     });
 });
