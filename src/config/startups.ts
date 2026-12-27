@@ -13,6 +13,7 @@ import type {
 } from 'discord.js';
 import { ExtendedClient } from '../extended_client.js';
 import { validateRequiredConfig } from './index.js';
+import { closeOnStopSignal } from './shutdown.js';
 import LOGGER from '../services/logging_service.js';
 import { buildUnknownError } from '../helpers/error_builder.js';
 import { getRepoInfoFromAPI, generateCard } from '../helpers/info_card.js';
@@ -128,7 +129,8 @@ export async function startWithFunctions(
  * 3. Fetches GitHub deployment info for the info card.
  * 4. Constructs an {@link ExtendedClient} with sensible default intents.
  * 5. Registers the requested event handlers and slash commands.
- * 6. Logs in with `DISCORD_API_KEY` and posts the deployment info card on ready.
+ * 6. Closes the packages, the connection and the loggers when the process is told to stop.
+ * 7. Logs in with `DISCORD_API_KEY` and posts the deployment info card on ready.
  *
  * @param config See {@link BotStartConfig} for the accepted fields.
  * @returns A logged-in, ready-to-use {@link ExtendedClient}.
@@ -169,6 +171,7 @@ export async function startBot(config: BotStartConfig): Promise<ExtendedClient> 
             throw new Error('Issue setting up commands or post-deployment message');
         }
     });
+    closeOnStopSignal(bot);
     /** login to bot */
     bot.login(token);
     console.log('BongBot Online!');

@@ -71,6 +71,12 @@ vi.doMock('../../src/helpers/info_card.js', () => ({
     generateCard: mockGenerateCard,
 }));
 
+// ── Mock shutdown ──────────────────────────────────────────────────────────────
+const mockCloseOnStopSignal = vi.fn();
+vi.doMock('../../src/config/shutdown.js', () => ({
+    closeOnStopSignal: mockCloseOnStopSignal,
+}));
+
 // ── Mock ExtendedClient ────────────────────────────────────────────────────────
 // Bot instance is rebuilt in beforeEach so each test gets a fresh mock
 let capturedEventHandlers: Map<string, Function>;
@@ -313,6 +319,11 @@ describe('startups', () => {
         test('should call bot.login with the DISCORD_API_KEY token', async () => {
             await startBot(defaultConfig);
             expect(mockBotInstance.login).toHaveBeenCalledWith('mock-discord-token');
+        });
+
+        test('should close the bot when the process is told to stop', async () => {
+            await startBot(defaultConfig);
+            expect(mockCloseOnStopSignal).toHaveBeenCalledWith(mockBotInstance);
         });
 
         test('should return the bot instance', async () => {

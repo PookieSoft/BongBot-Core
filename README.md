@@ -47,6 +47,37 @@ await basicStart('PookieSoft', 'BongBot', (bot) => commandBuilder(bot, [LOGS_COM
 
 If your bot does not start through Core, pass button and menu presses whose ID starts with `logs:` to `LOGS_COMMAND.executeComponent(interaction, bot)`.
 
+## Shutdown
+
+Packages close what they opened when the process receives `SIGINT` or `SIGTERM`. A bot that uses them has nothing to add, whether or not it starts through Core.
+
+### In a package
+
+Call `onShutdown` when you open something, such as a database:
+
+```ts
+import { onShutdown, openSqliteDatabase } from '@pookiesoft/bongbot-core';
+
+const database = openSqliteDatabase('./data/quotes.db');
+onShutdown('the quotes database', () => database.close());
+```
+
+Every package's cleanup runs at the same time, for up to 5 seconds. If one fails or runs out of time, Core logs an error and carries on. This also works when each package bundles its own copy of Core.
+
+The first call adds a handler for both signals to the process, even in a bot that never imports Core.
+
+### In a bot
+
+| The bot                         | After the packages have closed                                                                   |
+| ------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Starts through Core             | Core disconnects from Discord, for up to 2 seconds, closes the loggers and exits with code 0     |
+| Has no signal handler           | The process exits with code 130 for `SIGINT` or 143 for `SIGTERM`                                |
+| Has a signal handler of its own | Nothing. The handler decides when to exit, and runs as soon as the packages have started closing |
+
+If your own handler calls `process.exit()` straight away, any cleanup that has to wait is cut short, such as a request to Discord. A bot that starts through Core should not have a handler that exits.
+
+Docker kills a container 10 seconds after asking it to stop, by default.
+
 ## SQLite databases
 
 `openSqliteDatabase` opens a database under Node or Bun, and creates the file and its folder if they are missing. If another program has locked the database, it waits up to 5 seconds.
