@@ -129,7 +129,7 @@ export async function startWithFunctions(
  * 3. Fetches GitHub deployment info for the info card.
  * 4. Constructs an {@link ExtendedClient} with sensible default intents.
  * 5. Registers the requested event handlers and slash commands.
- * 6. Closes the commands, the connection and the loggers when the process is told to stop.
+ * 6. Closes the packages, the connection and the loggers when the process is told to stop.
  * 7. Logs in with `DISCORD_API_KEY` and posts the deployment info card on ready.
  *
  * @param config See {@link BotStartConfig} for the accepted fields.
@@ -361,8 +361,6 @@ export interface Command {
      * and a colon, e.g. `logs:entry`. Leave it out if the command collects its own components.
      */
     executeComponent?(interaction: MessageComponentInteraction, client: any): Promise<void>;
-    /** Releases what the command holds, such as a database. Called on shutdown, while the bot is still connected. */
-    close?(): void | Promise<void>;
     /** Arbitrary hook functions referenced by `additionalFunctions` in {@link BotStartConfig}. */
     [key: string]: any;
 }

@@ -1,6 +1,4 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { closeOnStopSignal } from '../../src/config/shutdown.js';
-import LOGGER from '../../src/services/logging_service.js';
 
 const failure = new Error('failed');
 const never = () => new Promise<void>(() => {});
@@ -8,99 +6,157 @@ const throwError = () => {
     throw failure;
 };
 
-describe('closeOnStopSignal', () => {
+describe('shutdown', () => {
     let steps: string[];
-    let bot: any;
-    let logger: any;
 
     beforeEach(() => {
         steps = [];
-        logger = { error: vi.fn() };
-        // Spied on in every test, so the test process never gets these handlers and never exits
-        vi.spyOn(process, 'once').mockReturnValue(process);
         vi.spyOn(process, 'exit').mockImplementation(((code: number) => steps.push(`exit ${code}`)) as any);
-        vi.spyOn(LOGGER, 'closeAll').mockImplementation(() => void steps.push('close loggers'));
-        vi.spyOn(LOGGER, 'default', 'get').mockReturnValue(logger);
-        bot = {
-            commands: new Map<string, any>([
-                ['slow', { close: async () => void (await Promise.resolve(), steps.push('close slow')) }],
-                ['sync', { close: () => void steps.push('close sync') }],
-                ['nothing-to-close', {}],
-            ]),
-            destroy: vi.fn(async () => void steps.push('disconnect')),
-        };
     });
 
     afterEach(() => {
         vi.useRealTimers();
         vi.restoreAllMocks();
+        for (const signal of ['SIGINT', 'SIGTERM']) process.removeAllListeners(signal);
+        delete (globalThis as any)[Symbol.for('@pookiesoft/bongbot-core/shutdown')];
     });
 
-    /** Registers the handlers, then runs the one for the signal. */
-    async function stopWith(signal: string) {
-        closeOnStopSignal(bot);
-        await vi
-            .mocked(process.once)
-            .mock.calls.find(([event]) => event === signal)?.[1]();
+    /** Each package bundles its own copy of Core, so every call loads a new one. */
+    async function loadCore() {
+        vi.resetModules();
+        const { default: LOGGER } = await import('../../src/services/logging_service.js');
+        const logger = { info: vi.fn(), debug: vi.fn(), error: vi.fn() };
+        vi.spyOn(LOGGER, 'default', 'get').mockReturnValue(logger);
+        vi.spyOn(LOGGER, 'closeAll').mockImplementation(() => void steps.push('close loggers'));
+        return { ...(await import('../../src/config/shutdown.js')), LOGGER, logger };
     }
 
-    test.each(['SIGINT', 'SIGTERM'])('closes commands, disconnects, closes loggers and exits on %s', async (signal) => {
-        await stopWith(signal);
+    /** Runs the signal's listeners without stopping the test process, then lets the cleanup finish. */
+    async function stopWith(signal: NodeJS.Signals) {
+        process.emit(signal, signal);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+    }
 
-        expect(steps).toEqual(['close sync', 'close slow', 'disconnect', 'close loggers', 'exit 0']);
-    });
+    describe('onShutdown', () => {
+        test.each([
+            ['SIGINT', 130],
+            ['SIGTERM', 143],
+        ] as const)('closes what every copy of Core registered, then exits on %s', async (signal, code) => {
+            (await loadCore()).onShutdown('quotes', async () => {
+                await Promise.resolve();
+                steps.push('close quotes');
+            });
+            (await loadCore()).onShutdown('chat', () => void steps.push('close chat'));
 
-    test.each([
-        ['a command throws', () => (bot.commands.get('sync').close = throwError)],
-        ['a command rejects', () => (bot.commands.get('sync').close = async () => throwError())],
-        ['disconnecting rejects', () => bot.destroy.mockImplementation(async () => throwError())],
-    ])('logs the error and finishes the other steps when %s', async (_label, breakStep) => {
-        breakStep();
+            await stopWith(signal);
 
-        await stopWith('SIGTERM');
+            expect(steps).toEqual(['close chat', 'close quotes', `exit ${code}`]);
+        });
 
-        expect(logger.error).toHaveBeenCalledExactlyOnceWith(failure);
-        expect(bot.destroy).toHaveBeenCalled();
-        expect(steps).toContain('close slow');
-        expect(steps.slice(-2)).toEqual(['close loggers', 'exit 0']);
-    });
+        test.each(['before', 'after'])(
+            'leaves exiting to a bot that added its own handler %s the package',
+            async (when) => {
+                const { onShutdown } = await loadCore();
+                const addBotHandler = () => process.once('SIGTERM', () => void steps.push('bot handler'));
+                if (when === 'before') addBotHandler();
+                onShutdown('quotes', () => void steps.push('close quotes'));
+                if (when === 'after') addBotHandler();
 
-    test('exits when the loggers cannot be closed', async () => {
-        vi.mocked(LOGGER.closeAll).mockImplementation(throwError);
-        const consoleError = vi.spyOn(console, 'error').mockReturnValue();
+                await stopWith('SIGTERM');
 
-        await stopWith('SIGTERM');
-
-        expect(consoleError).toHaveBeenCalledWith('Failed to close the loggers:', failure);
-        expect(steps.at(-1)).toBe('exit 0');
-    });
-
-    test.each([
-        ['closing the sync command', 5_000, () => (bot.commands.get('sync').close = never)],
-        ['disconnecting from Discord', 2_000, () => bot.destroy.mockImplementation(never)],
-    ])('stops waiting for %s after %i ms', async (name, limit, hang) => {
-        vi.useFakeTimers();
-        hang();
-        const stopped = stopWith('SIGTERM');
-
-        await vi.advanceTimersByTimeAsync(limit - 1);
-        expect(process.exit).not.toHaveBeenCalled();
-        await vi.advanceTimersByTimeAsync(1);
-
-        expect(process.exit).toHaveBeenCalledWith(0);
-        expect(logger.error).toHaveBeenCalledExactlyOnceWith(
-            new Error(`Gave up on ${name} after ${limit / 1000} seconds`)
+                // Closing starts first, so that a bot that exits at once cannot skip it
+                expect(steps).toEqual(['close quotes', 'bot handler']);
+            }
         );
-        await stopped;
     });
 
-    test('finishes the other steps when the failure cannot be logged', async () => {
-        vi.spyOn(console, 'error').mockReturnValue();
-        logger.error.mockImplementation(throwError);
-        bot.commands.get('sync').close = throwError;
+    describe('closeOnStopSignal', () => {
+        /** Starts a bot through Core, next to a package with its own copy of Core. */
+        async function startBot() {
+            const bot = { destroy: vi.fn(async () => void steps.push('disconnect')) };
+            const { onShutdown } = await loadCore();
+            const core = await loadCore();
+            core.closeOnStopSignal(bot as any);
+            return { ...core, bot, onShutdown };
+        }
 
-        await stopWith('SIGTERM');
+        test.each(['SIGINT', 'SIGTERM'] as const)(
+            'closes packages, disconnects, closes loggers and exits on %s',
+            async (signal) => {
+                const { onShutdown } = await startBot();
+                onShutdown('quotes', () => void steps.push('close quotes'));
 
-        expect(steps).toEqual(['close slow', 'disconnect', 'close loggers', 'exit 0']);
+                await stopWith(signal);
+
+                expect(steps).toEqual(['close quotes', 'disconnect', 'close loggers', 'exit 0']);
+            }
+        );
+
+        test.each([
+            ['throws', throwError],
+            ['rejects', async () => throwError()],
+        ])('logs the error and finishes the other steps when a cleanup %s', async (_label, close) => {
+            const { closeOnStopSignal, logger, onShutdown } = await loadCore();
+            closeOnStopSignal({ destroy: async () => void steps.push('disconnect') } as any);
+            onShutdown('broken', close);
+            onShutdown('quotes', () => void steps.push('close quotes'));
+
+            await stopWith('SIGTERM');
+
+            expect(logger.error).toHaveBeenCalledExactlyOnceWith(failure);
+            expect(steps).toEqual(['close quotes', 'disconnect', 'close loggers', 'exit 0']);
+        });
+
+        test('logs the error and exits when disconnecting fails', async () => {
+            const { bot, logger } = await startBot();
+            bot.destroy.mockImplementation(async () => throwError());
+
+            await stopWith('SIGTERM');
+
+            expect(logger.error).toHaveBeenCalledExactlyOnceWith(failure);
+            expect(steps).toEqual(['close loggers', 'exit 0']);
+        });
+
+        test('exits when the loggers cannot be closed', async () => {
+            const { LOGGER } = await startBot();
+            vi.mocked(LOGGER.closeAll).mockImplementation(throwError);
+            const consoleError = vi.spyOn(console, 'error').mockReturnValue();
+
+            await stopWith('SIGTERM');
+
+            expect(consoleError).toHaveBeenCalledWith('Failed to close the loggers:', failure);
+            expect(steps).toEqual(['disconnect', 'exit 0']);
+        });
+
+        test('finishes the other steps when a failure cannot be logged', async () => {
+            const { bot, logger } = await startBot();
+            vi.spyOn(console, 'error').mockReturnValue();
+            logger.error.mockImplementation(throwError);
+            bot.destroy.mockImplementation(async () => throwError());
+
+            await stopWith('SIGTERM');
+
+            expect(steps).toEqual(['close loggers', 'exit 0']);
+        });
+
+        test.each([
+            ['closing quotes', 5],
+            ['disconnecting from Discord', 2],
+        ])('gives up on %s after %i seconds', async (name, limitSeconds) => {
+            const { closeOnStopSignal, logger, onShutdown } = await loadCore();
+            closeOnStopSignal({ destroy: limitSeconds === 2 ? never : async () => {} } as any);
+            if (limitSeconds === 5) onShutdown('quotes', never);
+            vi.useFakeTimers();
+            process.emit('SIGTERM', 'SIGTERM');
+
+            await vi.advanceTimersByTimeAsync(limitSeconds * 1000 - 1);
+            expect(steps).toEqual([]);
+            await vi.advanceTimersByTimeAsync(1);
+
+            expect(steps).toEqual(['close loggers', 'exit 0']);
+            expect(logger.error).toHaveBeenCalledExactlyOnceWith(
+                new Error(`Gave up on ${name} after ${limitSeconds} seconds`)
+            );
+        });
     });
 });
