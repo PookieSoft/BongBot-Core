@@ -1,11 +1,13 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { EmbedBuilder, AttachmentBuilder } from 'discord.js';
 import type { ExtendedClient } from './interfaces.js';
 import randomFile from './random_file.js';
 
 /** Beside this code when a package or bot has bundled it, or one folder up in Core's own build. */
 const RESPONSE_FOLDERS = ['./responses', '../responses'];
+const selectRandomFile = promisify(randomFile);
 
 /**
  * Fluent builder for Discord.js embeds with an optional attachment slot.
@@ -141,12 +143,6 @@ async function findRandomResponse(): Promise<string | undefined> {
             // The images are not in this folder
         }
     }
-}
-
-async function selectRandomFile(dir: string): Promise<string | undefined> {
-    return new Promise((resolve, reject) => {
-        randomFile(dir, (err, file) => (err ? reject(err) : resolve(file)));
-    });
 }
 
 export default EMBED_BUILDER;

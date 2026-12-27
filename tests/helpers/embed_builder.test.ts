@@ -150,9 +150,7 @@ describe('EMBED_BUILDER class', () => {
         /** Only this folder exists, and it holds random.png. */
         function putImageIn(folder: string) {
             mockSelectRandomFile.mockImplementation((dir: string, callback: any) =>
-                path.resolve(dir) === path.resolve(folder)
-                    ? callback(null, 'random.png')
-                    : callback(new Error('ENOENT'))
+                dir === folder ? callback(null, 'random.png') : callback(new Error('ENOENT'))
             );
         }
 
