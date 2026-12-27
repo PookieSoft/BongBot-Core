@@ -1,9 +1,13 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { EmbedBuilder, AttachmentBuilder } from 'discord.js';
 import type { ExtendedClient } from './interfaces.js';
 import randomFile from './random_file.js';
-import config from '../config/index.js';
-const file_root = config.media.file_root;
-const dir = `${file_root}/responses`;
+
+/** Beside this code when a package or bot has bundled it, or one folder up in Core's own build. */
+const RESPONSE_FOLDERS = ['./responses', '../responses'];
+const selectRandomFile = promisify(randomFile);
 
 /**
  * Fluent builder for Discord.js embeds with an optional attachment slot.
@@ -67,7 +71,7 @@ class EMBED_BUILDER {
     }
 
     /**
-     * Picks a random response asset from the configured responses directory,
+     * Picks a random response asset from the images shipped with this package,
      * attaches it as the embed thumbnail, sets the description, and returns
      * the finished payload ready to pass to discord.js.
      *
@@ -75,15 +79,17 @@ class EMBED_BUILDER {
      * directly rather than `this`, because it is commonly the final step in
      * error-response flows.
      *
+     * Leaves the thumbnail out if there are no images.
+     *
      * @param description Embed description to display.
      * @returns The result of {@link EMBED_BUILDER.build}.
      */
     async constructEmbedWithRandomFile(description: string) {
         this.embed.setDescription(description);
-        const file = await selectRandomFile(dir);
-        let attach = new AttachmentBuilder(`./dist/responses/${file}`);
-        this.embed.setThumbnail(`attachment://${file}`);
-        this.attachment = attach;
+        const file = await findRandomResponse();
+        if (!file) return this.build();
+        this.attachment = new AttachmentBuilder(file);
+        this.embed.setThumbnail(`attachment://${path.basename(file)}`);
         return this.build();
     }
 
@@ -127,16 +133,16 @@ class EMBED_BUILDER {
     }
 }
 
-async function selectRandomFile(dir: string): Promise<string> {
-    return new Promise((resolve, reject) => {
-        randomFile(dir, (err, file) => {
-            if (err) {
-                reject(err);
-                return;
-            }
-            resolve(file ?? '');
-        });
-    });
+async function findRandomResponse(): Promise<string | undefined> {
+    for (const folder of RESPONSE_FOLDERS) {
+        try {
+            const dir = fileURLToPath(new URL(folder, import.meta.url));
+            const file = await selectRandomFile(dir);
+            if (file) return path.join(dir, file);
+        } catch {
+            // The images are not in this folder
+        }
+    }
 }
 
 export default EMBED_BUILDER;

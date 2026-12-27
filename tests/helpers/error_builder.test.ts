@@ -6,7 +6,7 @@ const mockLog = vi.fn();
 const mockSetTitle = vi.fn<any>().mockReturnThis();
 const mockSetColor = vi.fn<any>().mockReturnThis();
 const mockToJSON = vi.fn<any>();
-const mockConstructEmbedWithRandomFile = vi.fn<() => Promise<any>>();
+const mockConstructEmbedWithRandomFile = vi.fn<(description: string) => Promise<any>>();
 
 // Setup mockToJSON to return dynamic values
 mockToJSON.mockImplementation(() => ({
@@ -147,5 +147,29 @@ describe('errorBuilder helper', () => {
             flags: MessageFlags.Ephemeral,
             isError: true,
         });
+    });
+
+    test('sends no files when there is no image', async () => {
+        mockConstructEmbedWithRandomFile.mockResolvedValue({ embeds: [createMockEmbedInstance()], files: [] });
+
+        const result = await errorBuilder.buildUnknownError(new Error('Unexpected Error'));
+
+        expect(result.files).toEqual([]);
+    });
+
+    test('shows a stand-in for an error with an empty message', async () => {
+        // discord.js throws an AggregateError like this when it cannot reach Discord
+        await errorBuilder.buildUnknownError(new AggregateError([]));
+
+        expect(mockConstructEmbedWithRandomFile).toHaveBeenCalledWith('No details were given.');
+    });
+
+    test.each([
+        ['shows a message of 4,096 characters in full', 'x'.repeat(4096), 'x'.repeat(4096)],
+        ['shortens a longer message to 4,096 characters', 'x'.repeat(4097), `${'x'.repeat(4095)}…`],
+    ])('%s', async (_label, message, shown) => {
+        await errorBuilder.buildUnknownError(new Error(message));
+
+        expect(mockConstructEmbedWithRandomFile).toHaveBeenCalledWith(shown);
     });
 });

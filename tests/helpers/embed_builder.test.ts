@@ -1,4 +1,6 @@
 import { vi, describe, test, expect, beforeEach } from 'vitest';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import * as Discord from 'discord.js';
 
 // Mock discord.js EmbedBuilder and AttachmentBuilder
@@ -143,16 +145,26 @@ describe('EMBED_BUILDER class', () => {
     });
 
     describe('constructEmbedWithRandomFile', () => {
-        test('should set description and thumbnail from a random file', async () => {
-            mockSelectRandomFile.mockImplementationOnce((dir: any, callback: any) => callback(null, 'random.png'));
+        const helpersFolder = fileURLToPath(new URL('../../src/helpers/', import.meta.url));
 
+        /** Only this folder exists, and it holds random.png. */
+        function putImageIn(folder: string) {
+            mockSelectRandomFile.mockImplementation((dir: string, callback: any) =>
+                dir === folder ? callback(null, 'random.png') : callback(new Error('ENOENT'))
+            );
+        }
+
+        test.each([
+            ['beside the code, as in a bundle', path.join(helpersFolder, 'responses')],
+            ["in the folder above, as in Core's own build", path.join(helpersFolder, '../responses')],
+        ])('attaches a random image from the responses folder %s', async (_label, folder) => {
+            putImageIn(folder);
             const builder = new EMBED_BUILDER();
-            const description = 'Random Description';
-            const result = await builder.constructEmbedWithRandomFile(description);
 
-            expect(builder.embed.setDescription).toHaveBeenCalledWith(description);
-            expect(mockSelectRandomFile).toHaveBeenCalledTimes(1);
-            expect(AttachmentBuilder).toHaveBeenCalledWith('./dist/responses/random.png');
+            const result = await builder.constructEmbedWithRandomFile('Random Description');
+
+            expect(builder.embed.setDescription).toHaveBeenCalledWith('Random Description');
+            expect(AttachmentBuilder).toHaveBeenCalledExactlyOnceWith(path.join(folder, 'random.png'));
             expect(builder.embed.setThumbnail).toHaveBeenCalledWith('attachment://random.png');
             expect(result).toEqual({
                 embeds: [expect.any(MockEmbedBuilder)],
@@ -160,27 +172,18 @@ describe('EMBED_BUILDER class', () => {
             });
         });
 
-        test('should handle errors from selectRandomFile', async () => {
-            const mockError = new Error('File selection error');
-            mockSelectRandomFile.mockImplementationOnce((dir: any, callback: any) => callback(mockError));
-
+        test.each([
+            ['the folders are missing', new Error('ENOENT')],
+            ['the folders are empty', null],
+        ])('leaves the image out when %s', async (_label, error) => {
+            mockSelectRandomFile.mockImplementation((_dir: string, callback: any) => callback(error));
             const builder = new EMBED_BUILDER();
-            const description = 'Random Description';
 
-            await expect(builder.constructEmbedWithRandomFile(description)).rejects.toThrow('File selection error');
-        });
+            const result = await builder.constructEmbedWithRandomFile('Random Description');
 
-        test('should handle null file from selectRandomFile', async () => {
-            mockSelectRandomFile.mockImplementationOnce((dir: any, callback: any) => callback(null, null));
-
-            const builder = new EMBED_BUILDER();
-            const description = 'Random Description';
-            const result = await builder.constructEmbedWithRandomFile(description);
-
-            expect(builder.embed.setDescription).toHaveBeenCalledWith(description);
-            expect(mockSelectRandomFile).toHaveBeenCalledTimes(1);
-            expect(AttachmentBuilder).toHaveBeenCalledWith('./dist/responses/');
-            expect(builder.embed.setThumbnail).toHaveBeenCalledWith('attachment://');
+            expect(builder.embed.setDescription).toHaveBeenCalledWith('Random Description');
+            expect(builder.embed.setThumbnail).not.toHaveBeenCalled();
+            expect(result).toEqual({ embeds: [expect.any(MockEmbedBuilder)], files: [] });
         });
     });
 
