@@ -154,6 +154,14 @@ describe('EMBED_BUILDER class', () => {
             );
         }
 
+        test("prefers the images in the bot's own dist/responses folder", async () => {
+            mockSelectRandomFile.mockImplementation((_dir: string, callback: any) => callback(null, 'random.png'));
+
+            await new EMBED_BUILDER().constructEmbedWithRandomFile('Random Description');
+
+            expect(AttachmentBuilder).toHaveBeenCalledExactlyOnceWith(path.resolve('dist/responses/random.png'));
+        });
+
         test.each([
             ['beside the code, as in a bundle', path.join(helpersFolder, 'responses')],
             ["in the folder above, as in Core's own build", path.join(helpersFolder, '../responses')],

@@ -1,12 +1,12 @@
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { EmbedBuilder, AttachmentBuilder } from 'discord.js';
 import type { ExtendedClient } from './interfaces.js';
 import randomFile from './random_file.js';
 
-/** Beside this code when a package or bot has bundled it, or one folder up in Core's own build. */
-const RESPONSE_FOLDERS = ['./responses', '../responses'];
+/** The bot's own images come first, then the ones beside this code in a bundle, or one folder up in Core's own build. */
+const RESPONSE_FOLDERS = [pathToFileURL('dist/responses').href, './responses', '../responses'];
 const selectRandomFile = promisify(randomFile);
 
 /**
@@ -71,9 +71,10 @@ class EMBED_BUILDER {
     }
 
     /**
-     * Picks a random response asset from the images shipped with this package,
-     * attaches it as the embed thumbnail, sets the description, and returns
-     * the finished payload ready to pass to discord.js.
+     * Picks a random response asset from the bot's `./dist/responses` folder,
+     * or from the images shipped with this package if it has none, attaches it
+     * as the embed thumbnail, sets the description, and returns the finished
+     * payload ready to pass to discord.js.
      *
      * Unlike the other construct* methods, this returns the built payload
      * directly rather than `this`, because it is commonly the final step in
