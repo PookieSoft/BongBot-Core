@@ -71,9 +71,10 @@ class EMBED_BUILDER {
     }
 
     /**
-     * Picks a random response asset from the bot's `./dist/responses` folder, or
-     * from the images shipped with this package if there are none, attaches it as the embed thumbnail, sets the description, and returns
-     * the finished payload ready to pass to discord.js.
+     * Picks a random response asset from the bot's `./dist/responses` folder,
+     * or from the images shipped with this package if it has none, attaches it
+     * as the embed thumbnail, sets the description, and returns the finished
+     * payload ready to pass to discord.js.
      *
      * Unlike the other construct* methods, this returns the built payload
      * directly rather than `this`, because it is commonly the final step in
