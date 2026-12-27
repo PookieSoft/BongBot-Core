@@ -23,7 +23,7 @@ The rules in this file are specific to this project and take precedence over the
     - `index.ts` - Package exports. Anything consumers use must be exported here
     - `extended_client.ts` - `ExtendedClient`, the discord.js client with a commands collection
     - `commands/` - Commands any bot can register: `logs.ts`, the owner-only `/logs`
-    - `config/` - Environment config (`index.ts`) and bot startup functions (`startups.ts`)
+    - `config/` - Environment config (`index.ts`), bot startup functions (`startups.ts`) and shutdown (`shutdown.ts`)
     - `helpers/` - `Caller`, embed and error builders, info card, random file, SQLite opener, utilities and shared interfaces
     - `loggers/` - Logger implementations (SQLite, file and console), the SQLite log reader, and the log types
     - `services/` - `logging_service.ts`, the `LOGGER` facade
@@ -116,6 +116,7 @@ The `Command` interface in `startups.ts` defines what consumer commands export:
 - `execute(interaction, bot)`: Main handler for slash commands
 - `fullDesc`: Object with `description` and `options` for the help command
 - `executeComponent(interaction, bot)` (optional): Handles buttons and menus whose custom ID starts with the command's name and a colon
+- `close()` (optional): Releases what the command holds. Core calls it on `SIGINT` or `SIGTERM`, before disconnecting
 
 ### Testing Setup
 

@@ -47,6 +47,30 @@ await basicStart('PookieSoft', 'BongBot', (bot) => commandBuilder(bot, [LOGS_COM
 
 If your bot does not start through Core, pass button and menu presses whose ID starts with `logs:` to `LOGS_COMMAND.executeComponent(interaction, bot)`.
 
+## Shutdown
+
+When the process receives `SIGINT` or `SIGTERM`, a bot started through Core:
+
+1. Calls `close()` on every registered command that has one, for up to 5 seconds.
+2. Disconnects from Discord, for up to 2 seconds.
+3. Closes the loggers and exits with code 0.
+
+Commands close first so they can still use the connection, for example to remove buttons from a message. If a step fails or runs out of time, Core logs an error and carries on. Docker allows 10 seconds by default before it kills a container.
+
+If a command holds something open, such as a database, release it in `close()`:
+
+```ts
+export default {
+    data,
+    execute,
+    async close() {
+        await database.close();
+    },
+};
+```
+
+Do not add your own `SIGINT` or `SIGTERM` handler that calls `process.exit()`. It can end the process before Core has finished.
+
 ## SQLite databases
 
 `openSqliteDatabase` opens a database under Node or Bun, and creates the file and its folder if they are missing. If another program has locked the database, it waits up to 5 seconds.
