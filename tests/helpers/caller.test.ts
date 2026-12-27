@@ -372,6 +372,59 @@ describe('caller helper', () => {
         });
     });
 
+    describe('openWebSocket', () => {
+        const url = 'wss://node.example.com/ws';
+        let socket: FakeWebSocket;
+
+        class FakeWebSocket extends EventTarget {
+            close = vi.fn(() => this.dispatchEvent(new Event('close')));
+            constructor(
+                readonly url: string,
+                readonly options: object
+            ) {
+                super();
+                socket = this;
+            }
+        }
+
+        // Waits for the address check, which runs before the socket is created
+        async function openSocket(...args: Parameters<InstanceType<typeof Caller>['openWebSocket']>) {
+            const opening = new Caller().openWebSocket(...args);
+            opening.catch(() => {});
+            await new Promise((resolve) => setImmediate(resolve));
+            return { opening };
+        }
+
+        beforeEach(() => {
+            vi.stubGlobal('WebSocket', FakeWebSocket);
+            mockResolve4.mockResolvedValue(['8.8.8.8']);
+            mockResolve6.mockResolvedValue([]);
+        });
+
+        afterEach(() => {
+            vi.unstubAllGlobals();
+        });
+
+        test('should return the socket once it is open, sending the headers', async () => {
+            const headers = { Origin: 'https://panel.example.com' };
+            const { opening } = await openSocket(url, headers);
+
+            socket.dispatchEvent(new Event('open'));
+
+            expect(await opening).toBe(socket);
+            expect(socket.url).toBe(url);
+            expect(socket.options).toEqual({ headers });
+        });
+
+        test('should reject when the connection closes before it opens', async () => {
+            const { opening } = await openSocket(url);
+
+            socket.dispatchEvent(new Event('close'));
+
+            await expect(opening).rejects.toThrow('Could not open the websocket.');
+        });
+    });
+
     describe('validateServerSSRF', () => {
         let callerInstance: InstanceType<typeof Caller>;
 

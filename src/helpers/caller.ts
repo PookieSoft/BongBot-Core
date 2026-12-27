@@ -102,6 +102,18 @@ export class Caller {
     ) {
         return await post(url, path, headers, body, signal);
     }
+
+    /**
+     * Opens a websocket.
+     *
+     * @param url      Address of the websocket.
+     * @param headers  Optional headers for the opening request, e.g. `Origin`.
+     * @returns The socket, once it is open.
+     * @throws {Error} When the connection cannot be opened.
+     */
+    async openWebSocket(url: string, headers?: { [key: string]: string }): Promise<WebSocket> {
+        return await openWebSocket(url, headers);
+    }
 }
 
 /**
@@ -139,6 +151,15 @@ async function post(
         signal,
     };
     return await makeCallout(constructFullPath(url, path), config);
+}
+
+function openWebSocket(url: string, headers?: { [key: string]: string }): Promise<WebSocket> {
+    return new Promise((resolve, reject) => {
+        // Node and Bun both accept headers here, but the DOM types only allow protocols
+        const socket = new WebSocket(url, { headers } as unknown as string[]);
+        socket.addEventListener('open', () => resolve(socket));
+        socket.addEventListener('close', () => reject(new Error('Could not open the websocket.')));
+    });
 }
 
 function constructFullPath(url: string, path?: string | null, params?: string | null) {
