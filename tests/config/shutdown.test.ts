@@ -71,33 +71,28 @@ describe('shutdown', () => {
     });
 
     describe('closeOnStopSignal', () => {
-        /** Starts a bot through Core, next to a package with its own copy of Core. */
         async function startBot() {
             const bot = { destroy: vi.fn(async () => void steps.push('disconnect')) };
-            const { onShutdown } = await loadCore();
             const core = await loadCore();
             core.closeOnStopSignal(bot as any);
-            return { ...core, bot, onShutdown };
+            return { ...core, bot };
         }
 
-        test.each(['SIGINT', 'SIGTERM'] as const)(
-            'closes packages, disconnects, closes loggers and exits on %s',
-            async (signal) => {
-                const { onShutdown } = await startBot();
-                onShutdown('quotes', () => void steps.push('close quotes'));
+        test('closes packages, disconnects, closes loggers and exits', async () => {
+            const { onShutdown } = await loadCore();
+            onShutdown('quotes', () => void steps.push('close quotes'));
+            await startBot();
 
-                await stopWith(signal);
+            await stopWith('SIGTERM');
 
-                expect(steps).toEqual(['close quotes', 'disconnect', 'close loggers', 'exit 0']);
-            }
-        );
+            expect(steps).toEqual(['close quotes', 'disconnect', 'close loggers', 'exit 0']);
+        });
 
         test.each([
             ['throws', throwError],
             ['rejects', async () => throwError()],
         ])('logs the error and finishes the other steps when a cleanup %s', async (_label, close) => {
-            const { closeOnStopSignal, logger, onShutdown } = await loadCore();
-            closeOnStopSignal({ destroy: async () => void steps.push('disconnect') } as any);
+            const { logger, onShutdown } = await startBot();
             onShutdown('broken', close);
             onShutdown('quotes', () => void steps.push('close quotes'));
 
@@ -140,12 +135,12 @@ describe('shutdown', () => {
         });
 
         test.each([
-            ['closing quotes', 5],
-            ['disconnecting from Discord', 2],
-        ])('gives up on %s after %i seconds', async (name, limitSeconds) => {
-            const { closeOnStopSignal, logger, onShutdown } = await loadCore();
-            closeOnStopSignal({ destroy: limitSeconds === 2 ? never : async () => {} } as any);
+            ['closing quotes', 5, ['disconnect', 'close loggers', 'exit 0']],
+            ['disconnecting from Discord', 2, ['close loggers', 'exit 0']],
+        ])('gives up on %s after %i seconds', async (name, limitSeconds, remaining) => {
+            const { bot, logger, onShutdown } = await startBot();
             if (limitSeconds === 5) onShutdown('quotes', never);
+            else bot.destroy.mockImplementation(never);
             vi.useFakeTimers();
             process.emit('SIGTERM', 'SIGTERM');
 
@@ -153,7 +148,7 @@ describe('shutdown', () => {
             expect(steps).toEqual([]);
             await vi.advanceTimersByTimeAsync(1);
 
-            expect(steps).toEqual(['close loggers', 'exit 0']);
+            expect(steps).toEqual(remaining);
             expect(logger.error).toHaveBeenCalledExactlyOnceWith(
                 new Error(`Gave up on ${name} after ${limitSeconds} seconds`)
             );

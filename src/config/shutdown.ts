@@ -17,7 +17,7 @@ const STATE_KEY = Symbol.for('@pookiesoft/bongbot-core/shutdown');
  * @param close Must be safe to call twice.
  */
 export function onShutdown(name: string, close: () => void | Promise<void>): void {
-    getState().cleanups.push({ name, close });
+    getState().cleanups.push(() => runStep(`closing ${name}`, CLEANUP_LIMIT_SECONDS, close));
 }
 
 /**
@@ -39,20 +39,17 @@ export function closeOnStopSignal(bot: ExtendedClient): void {
 function getState(): ShutdownState {
     const shared = globalThis as { [STATE_KEY]?: ShutdownState };
     if (shared[STATE_KEY]) return shared[STATE_KEY];
-    const state: ShutdownState = { cleanups: [] };
-    shared[STATE_KEY] = state;
+    const state: ShutdownState = (shared[STATE_KEY] = { cleanups: [] });
     for (const signal of ['SIGINT', 'SIGTERM'] as const) {
         process.prependOnceListener(signal, () => shutDown(state, signal));
     }
     return state;
 }
 
-async function shutDown(state: ShutdownState, signal: 'SIGINT' | 'SIGTERM'): Promise<void> {
+async function shutDown(state: ShutdownState, signal: NodeJS.Signals): Promise<void> {
     // Checked before any waiting, because a handler added with process.once() is gone after it has run
     const botHandlesSignal = process.listenerCount(signal) > 0;
-    await Promise.all(
-        state.cleanups.map(({ name, close }) => runStep(`closing ${name}`, CLEANUP_LIMIT_SECONDS, close))
-    );
+    await Promise.all(state.cleanups.map((cleanup) => cleanup()));
     if (state.stopBot) return state.stopBot();
     if (!botHandlesSignal) process.exit(128 + constants.signals[signal]);
 }
@@ -74,7 +71,7 @@ async function runStep(name: string, limitSeconds: number, step: () => void | Pr
 }
 
 interface ShutdownState {
-    cleanups: { name: string; close: () => void | Promise<void> }[];
+    cleanups: (() => Promise<void>)[];
     /** Set when the bot started through Core, which then also disconnects and exits. */
     stopBot?: () => Promise<void>;
 }
