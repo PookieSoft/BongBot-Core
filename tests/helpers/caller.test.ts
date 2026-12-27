@@ -372,6 +372,102 @@ describe('caller helper', () => {
         });
     });
 
+    describe('openWebSocket', () => {
+        const url = 'wss://node.example.com/ws';
+        let socket: FakeWebSocket;
+
+        class FakeWebSocket extends EventTarget {
+            close = vi.fn(() => this.dispatchEvent(new Event('close')));
+            constructor() {
+                super();
+                socket = this;
+            }
+        }
+
+        // Waits for the address check, which runs before the socket is created
+        async function openSocket(...args: Parameters<InstanceType<typeof Caller>['openWebSocket']>) {
+            const opening = new Caller().openWebSocket(...args);
+            opening.catch(() => {});
+            await new Promise((resolve) => setImmediate(resolve));
+            return { opening };
+        }
+
+        beforeEach(() => {
+            vi.stubGlobal('WebSocket', vi.fn(FakeWebSocket));
+            mockResolve4.mockResolvedValue(['8.8.8.8']);
+            mockResolve6.mockResolvedValue([]);
+        });
+
+        afterEach(() => {
+            vi.unstubAllGlobals();
+        });
+
+        test('should return the socket once it is open, sending the headers', async () => {
+            const headers = { Origin: 'https://panel.example.com' };
+            const { opening } = await openSocket(url, headers);
+
+            socket.dispatchEvent(new Event('open'));
+
+            expect(await opening).toBe(socket);
+            expect(WebSocket).toHaveBeenCalledWith(url, { headers });
+        });
+
+        test('should reject when the connection closes before it opens', async () => {
+            const { opening } = await openSocket(url);
+
+            socket.dispatchEvent(new Event('close'));
+
+            await expect(opening).rejects.toThrow('Could not open the websocket.');
+        });
+
+        test.each([
+            ['is not encrypted', 'ws://node.example.com/ws', '8.8.8.8', 'Server URL must use WSS protocol.'],
+            ['is private', url, '10.0.0.1', 'Server URL resolves to a private or reserved IP address.'],
+        ])('should not connect when the address %s', async (_label, address, ip, message) => {
+            mockResolve4.mockResolvedValue([ip]);
+
+            const { opening } = await openSocket(address);
+
+            expect(WebSocket).not.toHaveBeenCalled();
+            await expect(opening).rejects.toThrow(message);
+        });
+
+        test('should close the socket when the signal aborts, even once it is open', async () => {
+            const controller = new AbortController();
+            const { opening } = await openSocket(url, undefined, controller.signal);
+            socket.dispatchEvent(new Event('open'));
+            await opening;
+
+            controller.abort();
+
+            expect(socket.close).toHaveBeenCalled();
+        });
+
+        test('should reject with the reason when the signal aborts before the socket opens', async () => {
+            const { opening } = await openSocket(url, undefined, AbortSignal.abort(new Error('Too slow')));
+
+            await expect(opening).rejects.toThrow('Too slow');
+        });
+
+        test('should reject with the reason when the signal aborts while connecting', async () => {
+            const controller = new AbortController();
+            const { opening } = await openSocket(url, undefined, controller.signal);
+
+            controller.abort(new Error('Too slow'));
+
+            await expect(opening).rejects.toThrow('Too slow');
+        });
+
+        test('should connect to a host that is not in the allowed hosts list', async () => {
+            process.env.PTERODACTYL_ALLOWED_HOSTS = 'panel.example.com';
+            const { opening } = await openSocket(url);
+
+            socket.dispatchEvent(new Event('open'));
+
+            await expect(opening).resolves.toBe(socket);
+        });
+    });
+
     describe('validateServerSSRF', () => {
         let callerInstance: InstanceType<typeof Caller>;
 

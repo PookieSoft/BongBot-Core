@@ -102,6 +102,32 @@ export class Caller {
     ) {
         return await post(url, path, headers, body, signal);
     }
+
+    /**
+     * Opens a websocket to an address that a trusted server supplied.
+     *
+     * The URL must use WSS and resolve to a public IP. `PTERODACTYL_ALLOWED_HOSTS`
+     * is not checked, so validate the server that supplied the address first.
+     *
+     * @param url      Address of the websocket.
+     * @param headers  Optional headers for the opening request, e.g. `Origin`.
+     * @param signal   Optional signal that closes the socket, before or after it opens.
+     * @returns The socket, once it is open.
+     * @throws {Error} If the URL fails a check or the connection cannot be opened. An abort throws the signal's reason.
+     */
+    async openWebSocket(url: string, headers?: { [key: string]: string }, signal?: AbortSignal): Promise<WebSocket> {
+        await assertPublicAddress(parseServerUrl(url, 'wss:'));
+        signal?.throwIfAborted();
+        return await new Promise((resolve, reject) => {
+            // Node and Bun both accept headers here, but the DOM types only allow protocols
+            const socket = new WebSocket(url, { headers } as any);
+            socket.addEventListener('open', () => resolve(socket));
+            socket.addEventListener('close', () =>
+                reject(signal?.reason ?? new Error('Could not open the websocket.'))
+            );
+            signal?.addEventListener('abort', () => socket.close());
+        });
+    }
 }
 
 /**
@@ -198,16 +224,7 @@ async function describeErrorBody(response: Response): Promise<string> {
 }
 
 async function validateServerUrl(serverUrl: string): Promise<void> {
-    let parsedUrl: URL;
-    try {
-        parsedUrl = new URL(serverUrl);
-    } catch {
-        throw new Error('Invalid server URL format.');
-    }
-
-    if (parsedUrl.protocol !== 'https:') {
-        throw new Error('Server URL must use HTTPS protocol.');
-    }
+    const parsedUrl = parseServerUrl(serverUrl, 'https:');
 
     const allowedHosts = process.env.PTERODACTYL_ALLOWED_HOSTS;
     if (allowedHosts) {
@@ -217,6 +234,24 @@ async function validateServerUrl(serverUrl: string): Promise<void> {
         }
     }
 
+    await assertPublicAddress(parsedUrl);
+}
+
+function parseServerUrl(serverUrl: string, protocol: 'https:' | 'wss:'): URL {
+    let parsedUrl: URL;
+    try {
+        parsedUrl = new URL(serverUrl);
+    } catch {
+        throw new Error('Invalid server URL format.');
+    }
+
+    if (parsedUrl.protocol !== protocol) {
+        throw new Error(`Server URL must use ${protocol.slice(0, -1).toUpperCase()} protocol.`);
+    }
+    return parsedUrl;
+}
+
+async function assertPublicAddress(parsedUrl: URL): Promise<void> {
     const addresses = await resolveHostnameToIPs(parsedUrl);
 
     if (addresses.length === 0) {
