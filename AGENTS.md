@@ -116,7 +116,6 @@ The `Command` interface in `startups.ts` defines what consumer commands export:
 - `execute(interaction, bot)`: Main handler for slash commands
 - `fullDesc`: Object with `description` and `options` for the help command
 - `executeComponent(interaction, bot)` (optional): Handles buttons and menus whose custom ID starts with the command's name and a colon
-- `close()` (optional): Releases what the command holds. Core calls it on `SIGINT` or `SIGTERM`, before disconnecting
 
 ### Testing Setup
 

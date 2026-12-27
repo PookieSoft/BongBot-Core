@@ -49,27 +49,34 @@ If your bot does not start through Core, pass button and menu presses whose ID s
 
 ## Shutdown
 
-When the process receives `SIGINT` or `SIGTERM`, a bot started through Core:
+Packages close what they opened when the process receives `SIGINT` or `SIGTERM`. A bot that uses them has nothing to add, whether or not it starts through Core.
 
-1. Calls `close()` on every registered command that has one, for up to 5 seconds.
-2. Disconnects from Discord, for up to 2 seconds.
-3. Closes the loggers and exits with code 0.
+### In a package
 
-Commands close first so they can still use the connection, for example to remove buttons from a message. If a step fails or runs out of time, Core logs an error and carries on. Docker allows 10 seconds by default before it kills a container.
-
-If a command holds something open, such as a database, release it in `close()`:
+Call `onShutdown` when you open something, such as a database:
 
 ```ts
-export default {
-    data,
-    execute,
-    async close() {
-        await database.close();
-    },
-};
+import { onShutdown, openSqliteDatabase } from '@pookiesoft/bongbot-core';
+
+const database = openSqliteDatabase('./data/quotes.db');
+onShutdown('the quotes database', () => database.close());
 ```
 
-Do not add your own `SIGINT` or `SIGTERM` handler that calls `process.exit()`. It can end the process before Core has finished.
+Every package's cleanup runs at the same time, for up to 5 seconds. If one fails or runs out of time, Core logs an error and carries on. This also works when each package bundles its own copy of Core.
+
+The first call adds a handler for both signals to the process, even in a bot that never imports Core.
+
+### In a bot
+
+| The bot                         | After the packages have closed                                                                   |
+| ------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Starts through Core             | Core disconnects from Discord, for up to 2 seconds, closes the loggers and exits with code 0     |
+| Has no signal handler           | The process exits with code 130 for `SIGINT` or 143 for `SIGTERM`                                |
+| Has a signal handler of its own | Nothing. The handler decides when to exit, and runs as soon as the packages have started closing |
+
+If your own handler calls `process.exit()` straight away, any cleanup that has to wait is cut short, such as a request to Discord. A bot that starts through Core should not have a handler that exits.
+
+Docker kills a container 10 seconds after asking it to stop, by default.
 
 ## SQLite databases
 
