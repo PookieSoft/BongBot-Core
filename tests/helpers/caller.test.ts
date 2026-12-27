@@ -438,6 +438,32 @@ describe('caller helper', () => {
             await expect(opening).rejects.toThrow(message);
         });
 
+        test('should close the socket when the signal aborts, even once it is open', async () => {
+            const controller = new AbortController();
+            const { opening } = await openSocket(url, undefined, controller.signal);
+            socket.dispatchEvent(new Event('open'));
+            await opening;
+
+            controller.abort();
+
+            expect(socket.close).toHaveBeenCalled();
+        });
+
+        test('should reject with the reason when the signal aborts before the socket opens', async () => {
+            const { opening } = await openSocket(url, undefined, AbortSignal.abort(new Error('Too slow')));
+
+            await expect(opening).rejects.toThrow('Too slow');
+        });
+
+        test('should reject with the reason when the signal aborts while connecting', async () => {
+            const controller = new AbortController();
+            const { opening } = await openSocket(url, undefined, controller.signal);
+
+            controller.abort(new Error('Too slow'));
+
+            await expect(opening).rejects.toThrow('Too slow');
+        });
+
         test('should connect to a host that is not in the allowed hosts list', async () => {
             process.env.PTERODACTYL_ALLOWED_HOSTS = 'panel.example.com';
             const { opening } = await openSocket(url);

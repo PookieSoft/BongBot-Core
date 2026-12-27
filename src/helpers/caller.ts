@@ -111,12 +111,14 @@ export class Caller {
      *
      * @param url      Address of the websocket.
      * @param headers  Optional headers for the opening request, e.g. `Origin`.
+     * @param signal   Optional signal that closes the socket, before or after it opens.
      * @returns The socket, once it is open.
-     * @throws {Error} If the URL fails a check or the connection cannot be opened.
+     * @throws {Error} If the URL fails a check or the connection cannot be opened. An abort throws the signal's reason.
      */
-    async openWebSocket(url: string, headers?: { [key: string]: string }): Promise<WebSocket> {
+    async openWebSocket(url: string, headers?: { [key: string]: string }, signal?: AbortSignal): Promise<WebSocket> {
         await assertPublicAddress(parseServerUrl(url, 'wss:'));
-        return await openWebSocket(url, headers);
+        signal?.throwIfAborted();
+        return await openWebSocket(url, headers, signal);
     }
 }
 
@@ -157,12 +159,15 @@ async function post(
     return await makeCallout(constructFullPath(url, path), config);
 }
 
-function openWebSocket(url: string, headers?: { [key: string]: string }): Promise<WebSocket> {
+function openWebSocket(url: string, headers?: { [key: string]: string }, signal?: AbortSignal): Promise<WebSocket> {
     return new Promise((resolve, reject) => {
         // Node and Bun both accept headers here, but the DOM types only allow protocols
         const socket = new WebSocket(url, { headers } as unknown as string[]);
         socket.addEventListener('open', () => resolve(socket));
-        socket.addEventListener('close', () => reject(new Error('Could not open the websocket.')));
+        socket.addEventListener('close', () =>
+            reject(signal?.aborted ? signal.reason : new Error('Could not open the websocket.'))
+        );
+        signal?.addEventListener('abort', () => socket.close());
     });
 }
 
