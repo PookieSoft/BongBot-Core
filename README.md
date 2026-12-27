@@ -78,6 +78,12 @@ If your own handler calls `process.exit()` straight away, any cleanup that has t
 
 Docker kills a container 10 seconds after asking it to stop, by default.
 
+## Response images
+
+Error replies attach a random image. Core comes with its own, so this needs no setup. To use yours instead, put them in `dist/responses`, in the folder your bot runs from.
+
+If you bundle your bot into one file, Core's images are not in the bundle. Copy them, or your own, to a `responses` folder beside that file. If Core finds no images, it sends the reply without one.
+
 ## SQLite databases
 
 `openSqliteDatabase` opens a database under Node or Bun, and creates the file and its folder if they are missing. If another program has locked the database, it waits up to 5 seconds.
