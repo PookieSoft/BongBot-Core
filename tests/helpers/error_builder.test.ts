@@ -6,7 +6,7 @@ const mockLog = vi.fn();
 const mockSetTitle = vi.fn<any>().mockReturnThis();
 const mockSetColor = vi.fn<any>().mockReturnThis();
 const mockToJSON = vi.fn<any>();
-const mockConstructEmbedWithRandomFile = vi.fn<() => Promise<any>>();
+const mockConstructEmbedWithRandomFile = vi.fn<(description: string) => Promise<any>>();
 
 // Setup mockToJSON to return dynamic values
 mockToJSON.mockImplementation(() => ({
@@ -155,5 +155,26 @@ describe('errorBuilder helper', () => {
         const result = await errorBuilder.buildUnknownError(new Error('Unexpected Error'));
 
         expect(result.files).toEqual([]);
+    });
+
+    test.each([
+        ['an empty message', new Error('')],
+        ['a blank message', new Error(' \n')],
+        ['no message', 'a thrown string'],
+        ['nothing at all', undefined],
+    ])('shows a stand-in for an error with %s', async (_label, error) => {
+        await errorBuilder.buildUnknownError(error);
+
+        expect(mockLog).toHaveBeenCalledWith(error);
+        expect(mockConstructEmbedWithRandomFile).toHaveBeenCalledWith('No details were given.');
+    });
+
+    test.each([
+        ['shows a message of 4,096 characters in full', 4096, 'x'.repeat(4096)],
+        ['shortens a longer message to 4,096 characters', 4097, `${'x'.repeat(4095)}…`],
+    ])('%s', async (_label, length, shown) => {
+        await errorBuilder.buildUnknownError(new Error('x'.repeat(length)));
+
+        expect(mockConstructEmbedWithRandomFile).toHaveBeenCalledWith(shown);
     });
 });
