@@ -118,7 +118,15 @@ export class Caller {
     async openWebSocket(url: string, headers?: { [key: string]: string }, signal?: AbortSignal): Promise<WebSocket> {
         await assertPublicAddress(parseServerUrl(url, 'wss:'));
         signal?.throwIfAborted();
-        return await openWebSocket(url, headers, signal);
+        return await new Promise((resolve, reject) => {
+            // Node and Bun both accept headers here, but the DOM types only allow protocols
+            const socket = new WebSocket(url, { headers } as any);
+            socket.addEventListener('open', () => resolve(socket));
+            socket.addEventListener('close', () =>
+                reject(signal?.reason ?? new Error('Could not open the websocket.'))
+            );
+            signal?.addEventListener('abort', () => socket.close());
+        });
     }
 }
 
@@ -157,18 +165,6 @@ async function post(
         signal,
     };
     return await makeCallout(constructFullPath(url, path), config);
-}
-
-function openWebSocket(url: string, headers?: { [key: string]: string }, signal?: AbortSignal): Promise<WebSocket> {
-    return new Promise((resolve, reject) => {
-        // Node and Bun both accept headers here, but the DOM types only allow protocols
-        const socket = new WebSocket(url, { headers } as unknown as string[]);
-        socket.addEventListener('open', () => resolve(socket));
-        socket.addEventListener('close', () =>
-            reject(signal?.aborted ? signal.reason : new Error('Could not open the websocket.'))
-        );
-        signal?.addEventListener('abort', () => socket.close());
-    });
 }
 
 function constructFullPath(url: string, path?: string | null, params?: string | null) {

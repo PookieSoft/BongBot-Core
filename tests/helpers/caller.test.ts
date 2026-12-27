@@ -378,10 +378,7 @@ describe('caller helper', () => {
 
         class FakeWebSocket extends EventTarget {
             close = vi.fn(() => this.dispatchEvent(new Event('close')));
-            constructor(
-                readonly url: string,
-                readonly options: object
-            ) {
+            constructor() {
                 super();
                 socket = this;
             }
@@ -396,7 +393,7 @@ describe('caller helper', () => {
         }
 
         beforeEach(() => {
-            vi.stubGlobal('WebSocket', FakeWebSocket);
+            vi.stubGlobal('WebSocket', vi.fn(FakeWebSocket));
             mockResolve4.mockResolvedValue(['8.8.8.8']);
             mockResolve6.mockResolvedValue([]);
         });
@@ -412,8 +409,7 @@ describe('caller helper', () => {
             socket.dispatchEvent(new Event('open'));
 
             expect(await opening).toBe(socket);
-            expect(socket.url).toBe(url);
-            expect(socket.options).toEqual({ headers });
+            expect(WebSocket).toHaveBeenCalledWith(url, { headers });
         });
 
         test('should reject when the connection closes before it opens', async () => {
@@ -429,12 +425,10 @@ describe('caller helper', () => {
             ['is private', url, '10.0.0.1', 'Server URL resolves to a private or reserved IP address.'],
         ])('should not connect when the address %s', async (_label, address, ip, message) => {
             mockResolve4.mockResolvedValue([ip]);
-            const webSocket = vi.fn(FakeWebSocket);
-            vi.stubGlobal('WebSocket', webSocket);
 
             const { opening } = await openSocket(address);
 
-            expect(webSocket).not.toHaveBeenCalled();
+            expect(WebSocket).not.toHaveBeenCalled();
             await expect(opening).rejects.toThrow(message);
         });
 
