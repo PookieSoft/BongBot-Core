@@ -11,13 +11,16 @@ const throwError = () => {
 describe('closeOnStopSignal', () => {
     let steps: string[];
     let bot: any;
+    let logger: any;
 
     beforeEach(() => {
         steps = [];
+        logger = { error: vi.fn() };
         // Spied on in every test, so the test process never gets these handlers and never exits
         vi.spyOn(process, 'once').mockReturnValue(process);
         vi.spyOn(process, 'exit').mockImplementation(((code: number) => steps.push(`exit ${code}`)) as any);
         vi.spyOn(LOGGER, 'closeAll').mockImplementation(() => void steps.push('close loggers'));
+        vi.spyOn(LOGGER, 'default', 'get').mockReturnValue(logger);
         bot = {
             commands: new Map<string, any>([
                 ['slow', { close: async () => void (await Promise.resolve(), steps.push('close slow')) }],
@@ -25,7 +28,6 @@ describe('closeOnStopSignal', () => {
                 ['nothing-to-close', {}],
             ]),
             destroy: vi.fn(async () => void steps.push('disconnect')),
-            logger: { error: vi.fn() },
         };
     });
 
@@ -57,7 +59,7 @@ describe('closeOnStopSignal', () => {
 
         await stopWith('SIGTERM');
 
-        expect(bot.logger.error).toHaveBeenCalledExactlyOnceWith(failure);
+        expect(logger.error).toHaveBeenCalledExactlyOnceWith(failure);
         expect(bot.destroy).toHaveBeenCalled();
         expect(steps).toContain('close slow');
         expect(steps.slice(-2)).toEqual(['close loggers', 'exit 0']);
@@ -86,9 +88,19 @@ describe('closeOnStopSignal', () => {
         await vi.advanceTimersByTimeAsync(1);
 
         expect(process.exit).toHaveBeenCalledWith(0);
-        expect(bot.logger.error).toHaveBeenCalledExactlyOnceWith(
+        expect(logger.error).toHaveBeenCalledExactlyOnceWith(
             new Error(`Gave up on ${name} after ${limit / 1000} seconds`)
         );
         await stopped;
+    });
+
+    test('finishes the other steps when the failure cannot be logged', async () => {
+        vi.spyOn(console, 'error').mockReturnValue();
+        logger.error.mockImplementation(throwError);
+        bot.commands.get('sync').close = throwError;
+
+        await stopWith('SIGTERM');
+
+        expect(steps).toEqual(['close slow', 'disconnect', 'close loggers', 'exit 0']);
     });
 });

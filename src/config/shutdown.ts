@@ -17,10 +17,10 @@ export function closeOnStopSignal(bot: ExtendedClient): void {
 async function shutDown(bot: ExtendedClient): Promise<void> {
     await Promise.all(
         [...bot.commands].map(([name, command]) =>
-            runStep(bot, `closing the ${name} command`, COMMANDS_LIMIT_SECONDS, () => command.close?.())
+            runStep(`closing the ${name} command`, COMMANDS_LIMIT_SECONDS, () => command.close?.())
         )
     );
-    await runStep(bot, 'disconnecting from Discord', DISCONNECT_LIMIT_SECONDS, () => bot.destroy());
+    await runStep('disconnecting from Discord', DISCONNECT_LIMIT_SECONDS, () => bot.destroy());
     try {
         LOGGER.closeAll();
     } catch (error) {
@@ -30,12 +30,7 @@ async function shutDown(bot: ExtendedClient): Promise<void> {
 }
 
 /** Logs a failure or a timeout instead of throwing it, so the steps after this one still run. */
-async function runStep(
-    bot: ExtendedClient,
-    name: string,
-    limitSeconds: number,
-    step: () => void | Promise<void>
-): Promise<void> {
+async function runStep(name: string, limitSeconds: number, step: () => void | Promise<void>): Promise<void> {
     const timeout = Promise.withResolvers<never>();
     const timer = setTimeout(
         () => timeout.reject(new Error(`Gave up on ${name} after ${limitSeconds} seconds`)),
@@ -44,7 +39,7 @@ async function runStep(
     try {
         await Promise.race([step(), timeout.promise]);
     } catch (error) {
-        bot.logger.error(error as Error);
+        await LOGGER.log(error);
     } finally {
         clearTimeout(timer);
     }
