@@ -148,4 +148,12 @@ describe('errorBuilder helper', () => {
             isError: true,
         });
     });
+
+    test('sends no files when there is no image', async () => {
+        mockConstructEmbedWithRandomFile.mockResolvedValue({ embeds: [createMockEmbedInstance()], files: [] });
+
+        const result = await errorBuilder.buildUnknownError(new Error('Unexpected Error'));
+
+        expect(result.files).toEqual([]);
+    });
 });

@@ -8,7 +8,7 @@ import EMBED_BUILDER from './embed_builder.js';
  * Builds a user-facing ephemeral error response for a failing slash command.
  *
  * The returned payload contains an embed with a randomly-selected response
- * image, red accent colour, and a descriptive title naming the failing
+ * image (if there are any), red accent colour, and a descriptive title naming the failing
  * command. Intended to be passed directly to
  * `interaction.followUp(...)`.
  *
@@ -38,13 +38,13 @@ async function buildErrorHelper(error: any, errorMessage: string) {
     LOGGER.log(error);
     const returnEmbed = (await new EMBED_BUILDER().constructEmbedWithRandomFile(error.message)) as {
         embeds: [EmbedBuilder];
-        files: [AttachmentBuilder];
+        files: AttachmentBuilder[];
     };
     const embed = returnEmbed.embeds[0];
     embed.setTitle(errorMessage).setColor(Colors.Red);
     return {
         embeds: [embed.toJSON()],
-        files: [returnEmbed.files[0]],
+        files: returnEmbed.files,
         flags: MessageFlags.Ephemeral,
         isError: true,
     };

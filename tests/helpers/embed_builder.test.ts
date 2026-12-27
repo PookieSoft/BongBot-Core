@@ -173,6 +173,20 @@ describe('EMBED_BUILDER class', () => {
                 files: [expect.any(MockAttachmentBuilder)],
             });
         });
+
+        test.each([
+            ['the folders are missing', new Error('ENOENT')],
+            ['the folders are empty', null],
+        ])('leaves the image out when %s', async (_label, error) => {
+            mockSelectRandomFile.mockImplementation((_dir: string, callback: any) => callback(error));
+            const builder = new EMBED_BUILDER();
+
+            const result = await builder.constructEmbedWithRandomFile('Random Description');
+
+            expect(builder.embed.setDescription).toHaveBeenCalledWith('Random Description');
+            expect(builder.embed.setThumbnail).not.toHaveBeenCalled();
+            expect(result).toEqual({ embeds: [expect.any(MockEmbedBuilder)], files: [] });
+        });
     });
 
     describe('addDefaultFooter', () => {

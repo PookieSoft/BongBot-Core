@@ -77,12 +77,15 @@ class EMBED_BUILDER {
      * directly rather than `this`, because it is commonly the final step in
      * error-response flows.
      *
+     * Leaves the thumbnail out if there are no images.
+     *
      * @param description Embed description to display.
      * @returns The result of {@link EMBED_BUILDER.build}.
      */
     async constructEmbedWithRandomFile(description: string) {
         this.embed.setDescription(description);
-        const file = (await findRandomResponse())!;
+        const file = await findRandomResponse();
+        if (!file) return this.build();
         this.attachment = new AttachmentBuilder(file);
         this.embed.setThumbnail(`attachment://${path.basename(file)}`);
         return this.build();
