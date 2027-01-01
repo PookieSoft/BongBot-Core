@@ -1,7 +1,7 @@
 import { SlashCommandBuilder } from 'discord.js';
 import { describe, expectTypeOf, test } from 'vitest';
-import { LOGS_COMMAND } from '../../src/index.js';
-import type { Command, CommandResponse, ExtendedClient } from '../../src/index.js';
+import { buildError, buildUnknownError, LOGS_COMMAND } from '../../src/index.js';
+import type { Command, CommandResponse, ExtendedClient, MentionResponse } from '../../src/index.js';
 
 // Checked by the compiler: nothing here can fail at runtime
 describe('Command contract', () => {
@@ -33,5 +33,10 @@ describe('Command contract', () => {
     test('types the commands on the client', () => {
         expectTypeOf<ExtendedClient['commands']['get']>().returns.toEqualTypeOf<Command | undefined>();
         expectTypeOf<ReturnType<Command['execute']>>().toEqualTypeOf<Promise<CommandResponse>>();
+    });
+
+    test('accepts what the error builders return', () => {
+        expectTypeOf(buildError).returns.resolves.toExtend<CommandResponse>();
+        expectTypeOf(buildUnknownError).returns.resolves.toExtend<MentionResponse>();
     });
 });
