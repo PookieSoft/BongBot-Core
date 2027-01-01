@@ -321,6 +321,15 @@ describe('startups', () => {
             expect(mockBotInstance.login).toHaveBeenCalledWith('mock-discord-token');
         });
 
+        test('should log an error event from the client', async () => {
+            const failure = new Error('Unknown Message');
+            await startBot(defaultConfig);
+
+            await triggerEvent('error', failure);
+
+            expect(mockLoggerError).toHaveBeenCalledExactlyOnceWith(failure);
+        });
+
         test('should close the bot when the process is told to stop', async () => {
             await startBot(defaultConfig);
             expect(mockCloseOnStopSignal).toHaveBeenCalledWith(mockBotInstance);
