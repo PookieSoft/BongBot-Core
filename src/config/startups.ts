@@ -171,6 +171,8 @@ export async function startBot(config: BotStartConfig): Promise<ExtendedClient> 
             throw new Error('Issue setting up commands or post-deployment message');
         }
     });
+    // discord.js emits `error` when an async handler rejects, which ends the process if nothing listens
+    bot.on('error', (error) => bot.logger.error(error));
     closeOnStopSignal(bot);
     /** login to bot */
     bot.login(token);
