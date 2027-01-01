@@ -187,6 +187,10 @@ async function interactionCreateHandler(
         await bot.commands.get(interaction.customId.split(':')[0])?.executeComponent?.(interaction, bot);
         return;
     }
+    if (interaction.isAutocomplete()) {
+        await bot.commands.get(interaction.commandName)?.autocomplete?.(interaction);
+        return;
+    }
     if (!interaction.isCommand()) {
         return;
     }
