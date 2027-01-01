@@ -977,6 +977,16 @@ describe('startups', () => {
             expect(message.reply).not.toHaveBeenCalled();
         });
 
+        test('should send the hint if no command handles the mention', async () => {
+            const message = buildMessage(MENTION);
+            mockBotInstance.commands.delete('quote');
+            await startWithMentions({ mentionHint: 'Say something.' });
+
+            await triggerEvent('messageCreate', message);
+
+            expect(message.reply).toHaveBeenCalledExactlyOnceWith('Say something.');
+        });
+
         test('should not reply if no command handles the mention', async () => {
             const message = buildMessage(`${MENTION} hello`);
             mockBotInstance.commands.delete('chat');
