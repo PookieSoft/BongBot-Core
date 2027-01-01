@@ -920,15 +920,14 @@ describe('startups', () => {
             reply: vi.fn<any>().mockResolvedValue(thinking),
         });
 
-        const startWithMentions = async (config = {}) => {
-            await startBot({
+        const startWithMentions = (config = {}) =>
+            startBot({
                 owner: 'TestOwner',
                 repo: 'TestRepo',
                 commandBuilder: () => [],
                 handlers: ['messageCreate'],
                 ...config,
             });
-        };
 
         beforeEach(() => {
             executeReply.mockResolvedValue({ content: 'a quote' });
