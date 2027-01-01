@@ -28,11 +28,15 @@ const UNKNOWN_MESSAGE = 10008;
 const MISSING_ACCESS = 50001;
 const MISSING_PERMISSIONS = 50013;
 
-type BotEventHandler = (bot: ExtendedClient, additionalFunctions: string[], ...args: any[]) => Promise<void>;
+type BotEventHandler = (bot: ExtendedClient, config: BotStartConfig, ...args: any[]) => Promise<void>;
 
 const handlerMap: Map<string, BotEventHandler> = new Map([
-    ['interactionCreate', async (bot, funcs, interaction) => await interactionCreateHandler(interaction, bot, funcs)],
-    ['messageCreate', async (bot, _funcs, message) => await messageCreateHandler(message, bot)],
+    [
+        'interactionCreate',
+        async (bot, { additionalFunctions = [] }, interaction) =>
+            await interactionCreateHandler(interaction, bot, additionalFunctions),
+    ],
+    ['messageCreate', async (bot, { mentionHint }, message) => await messageCreateHandler(message, bot, mentionHint)],
 ]);
 
 /**
@@ -139,7 +143,7 @@ export async function startWithFunctions(
  * @throws If required env vars are missing, or if command registration fails.
  */
 export async function startBot(config: BotStartConfig): Promise<ExtendedClient> {
-    const { owner, repo, commandBuilder, additionalFunctions = [], handlers = ['interactionCreate'] } = config;
+    const { owner, repo, commandBuilder, handlers = ['interactionCreate'] } = config;
 
     /** validate and assign session */
     validateRequiredConfig();
@@ -157,7 +161,7 @@ export async function startBot(config: BotStartConfig): Promise<ExtendedClient> 
         if (!handlers?.includes(eventName)) continue;
         bot.on(eventName, async (...args) => {
             try {
-                await handler(bot, additionalFunctions, ...args);
+                await handler(bot, config, ...args);
             } catch (err) {
                 bot.logger!.error(err as Error);
             }
@@ -220,13 +224,16 @@ async function interactionCreateHandler(
 }
 
 /** Answers a message that mentions the bot with the first command that has the hook for it. */
-async function messageCreateHandler(message: Message, bot: ExtendedClient): Promise<void> {
+async function messageCreateHandler(message: Message, bot: ExtendedClient, mentionHint?: string): Promise<void> {
     const botId = bot.user!.id;
     if (message.author.bot || !message.mentions.users.has(botId)) return;
     const text = message.content.replace(new RegExp(`<@!?${botId}>`, 'g'), '').trim();
     const hook = text ? 'executeLegacy' : 'executeReply';
     const command = bot.commands.find((candidate) => candidate[hook]);
-    if (!command) return;
+    if (!command) {
+        if (mentionHint) await message.reply(mentionHint);
+        return;
+    }
 
     const thinking = await message.reply({
         content: 'BongBot is thinking...',
@@ -362,8 +369,10 @@ export interface BotStartConfig {
     commandBuilder: (bot: ExtendedClient) => Array<ApplicationCommandDataResolvable>;
     /** Optional list of post-execute hook method names to invoke on each command. */
     additionalFunctions?: string[];
-    /** Discord.js event names to enable. Defaults to `['interactionCreate']`. */
+    /** Discord.js event names to enable. Defaults to `['interactionCreate']`. Add `messageCreate` to answer mentions. */
     handlers?: string[];
+    /** Reply to a mention that no command handles. Leave it out to send nothing. */
+    mentionHint?: string;
 }
 
 /**
