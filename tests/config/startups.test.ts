@@ -237,6 +237,23 @@ describe('startups', () => {
             expect(result).toEqual([{ name: 'ping' }]);
         });
 
+        test.each([
+            ['data', { data: undefined }, 'The command at index 1 is missing data.name'],
+            ['a name', { data: new MockSlashCommandBuilder() }, 'The command at index 1 is missing data.name'],
+            ['execute', { execute: undefined }, 'The command "roll" is missing execute'],
+            ['fullDesc', { fullDesc: undefined }, 'The command "roll" is missing fullDesc.description'],
+            ['a description', { fullDesc: { options: [] } }, 'The command "roll" is missing fullDesc.description'],
+            [
+                'several members',
+                { data: undefined, execute: undefined, fullDesc: undefined },
+                'The command at index 1 is missing data.name, execute, fullDesc.description',
+            ],
+        ])('should reject a command without %s', (_member, overrides, message) => {
+            const commands = [buildCommand('ping'), buildCommand('roll', overrides)];
+
+            expect(() => commandBuilder(mockBotInstance, commands)).toThrow(new Error(message));
+        });
+
         test('should return an empty array for an empty commands input', () => {
             const result = commandBuilder(mockBotInstance, []);
             expect(result).toHaveLength(0);
