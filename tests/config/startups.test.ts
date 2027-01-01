@@ -243,17 +243,17 @@ describe('startups', () => {
             ['data', { data: undefined }, 'The command at index 1 is missing data.name'],
             ['a name', { data: new MockSlashCommandBuilder() }, 'The command at index 1 is missing data.name'],
             ['execute', { execute: undefined }, 'The command "roll" is missing execute'],
-            ['fullDesc', { fullDesc: undefined }, 'The command "roll" is missing fullDesc.description'],
-            ['a description', { fullDesc: { options: [] } }, 'The command "roll" is missing fullDesc.description'],
-            [
-                'several members',
-                { data: undefined, execute: undefined, fullDesc: undefined },
-                'The command at index 1 is missing data.name, execute, fullDesc.description',
-            ],
+            ['both', { data: undefined, execute: undefined }, 'The command at index 1 is missing data.name, execute'],
         ])('should reject a command without %s', (_member, overrides, message) => {
             const commands = [buildCommand('ping'), buildCommand('roll', overrides)];
 
             expect(() => commandBuilder(mockBotInstance, commands)).toThrow(new Error(message));
+        });
+
+        test('should register a command without a full description', () => {
+            const commands = [buildCommand('ping', { fullDesc: undefined })];
+
+            expect(commandBuilder(mockBotInstance, commands)).toEqual([{ name: 'ping' }]);
         });
 
         test('should reject two commands with the same name', () => {
