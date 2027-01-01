@@ -47,6 +47,31 @@ await basicStart('PookieSoft', 'BongBot', (bot) => commandBuilder(bot, [LOGS_COM
 
 If your bot does not start through Core, pass button and menu presses whose ID starts with `logs:` to `LOGS_COMMAND.executeComponent(interaction, bot)`.
 
+## Autocomplete and mentions
+
+Core passes autocomplete to the `autocomplete(interaction)` method of the command being typed. A bot that forwards autocomplete itself should stop, or it answers twice.
+
+Answering mentions is off by default. To turn it on, add `messageCreate` to `handlers`, and keep `interactionCreate` for slash commands:
+
+```ts
+import { commandBuilder, startBot } from '@pookiesoft/bongbot-core';
+
+await startBot({
+    owner: 'PookieSoft',
+    repo: 'BongBot',
+    commandBuilder: (bot) => commandBuilder(bot, [quote, chat]),
+    handlers: ['interactionCreate', 'messageCreate'],
+    mentionHint: 'You need to say something when you mention me.',
+});
+```
+
+| The mention       | Goes to the first command with |
+| ----------------- | ------------------------------ |
+| Has no other text | `executeReply(message, bot)`   |
+| Has text          | `executeLegacy(message, bot)`  |
+
+Both methods return the reply to send. If no command has the method, Core replies with `mentionHint`, or not at all if you leave it out.
+
 ## Shutdown
 
 Packages close what they opened when the process receives `SIGINT` or `SIGTERM`. A bot that uses them has nothing to add, whether or not it starts through Core.
