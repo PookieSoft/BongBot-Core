@@ -153,6 +153,7 @@ function buildMockInteraction(
     const interaction: any = {
         isCommand: vi.fn(() => isCommand),
         isMessageComponent: vi.fn(() => false),
+        isAutocomplete: vi.fn(() => false),
         commandName,
         replied,
         deferReply: vi.fn<any>().mockResolvedValue(undefined),
@@ -819,6 +820,50 @@ describe('startups', () => {
             // Verification: It should exit before reaching generateCard or channel.messages.fetch
             expect(mockGenerateCard).not.toHaveBeenCalled();
             expect(weirdChannel.messages.fetch).not.toHaveBeenCalled();
+        });
+    });
+
+    // ── Autocomplete ────────────────────────────────────────────────────────────
+    describe('autocomplete', () => {
+        const autocomplete = vi.fn<any>();
+        const type = (commandName: string) => ({
+            isMessageComponent: () => false,
+            isAutocomplete: () => true,
+            isCommand: () => false,
+            commandName,
+        });
+
+        beforeEach(async () => {
+            await startBot({ owner: 'TestOwner', repo: 'TestRepo', commandBuilder: () => [] });
+            mockBotInstance.commands.set('booru', { autocomplete });
+            mockBotInstance.commands.set('ping', { execute: vi.fn() });
+        });
+
+        test('should send autocomplete to its command', async () => {
+            const interaction = type('booru');
+
+            await triggerEvent('interactionCreate', interaction);
+
+            expect(autocomplete).toHaveBeenCalledExactlyOnceWith(interaction);
+        });
+
+        test.each([
+            ['the command has no autocomplete', 'ping'],
+            ['no command has that name', 'unknown'],
+        ])('should do nothing if %s', async (_when, commandName) => {
+            await triggerEvent('interactionCreate', type(commandName));
+
+            expect(autocomplete).not.toHaveBeenCalled();
+            expect(mockLoggerError).not.toHaveBeenCalled();
+        });
+
+        test('should log an error from autocomplete', async () => {
+            const failure = new Error('Unknown interaction');
+            autocomplete.mockRejectedValueOnce(failure);
+
+            await triggerEvent('interactionCreate', type('booru'));
+
+            expect(mockLoggerError).toHaveBeenCalledExactlyOnceWith(failure);
         });
     });
 
