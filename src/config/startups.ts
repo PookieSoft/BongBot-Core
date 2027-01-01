@@ -235,12 +235,19 @@ async function messageCreateHandler(message: Message, bot: ExtendedClient, menti
         return;
     }
 
-    const thinking = await message.reply({
-        content: 'BongBot is thinking...',
-        allowedMentions: { repliedUser: false },
-    });
-    const response: unknown = await command[hook]!(message, bot);
-    await thinking.delete();
+    let thinking: Message | undefined;
+    let response: unknown;
+    try {
+        thinking = await message.reply({ content: 'BongBot is thinking...', allowedMentions: { repliedUser: false } });
+        response = await command[hook]!(message, bot);
+    } catch (error) {
+        response = await buildUnknownError(error);
+    }
+    try {
+        await thinking?.delete();
+    } catch (error) {
+        bot.logger.error(error as Error);
+    }
     await message.reply(response as MessageReplyOptions);
 }
 
