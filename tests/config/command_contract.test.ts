@@ -15,8 +15,13 @@ describe('Command contract', () => {
         expectTypeOf(complete).toExtend<Command>();
     });
 
-    test('rejects a command without fullDesc', () => {
-        const { fullDesc, ...incomplete } = complete;
+    test('accepts a command without fullDesc', () => {
+        const { fullDesc, ...undescribed } = complete;
+        expectTypeOf(undescribed).toExtend<Command>();
+    });
+
+    test('rejects a command without execute', () => {
+        const { execute, ...incomplete } = complete;
         expectTypeOf(incomplete).not.toExtend<Command>();
     });
 
