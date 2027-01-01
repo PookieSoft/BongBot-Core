@@ -1,5 +1,4 @@
 import { vi, describe, test, expect, beforeEach, afterEach } from 'vitest';
-import { SlashCommandBuilder } from 'discord.js';
 import { Command } from '../../src/config/startups.js';
 
 // ── Mock crypto ────────────────────────────────────────────────────────────────
@@ -235,6 +234,12 @@ describe('startups', () => {
             const result = commandBuilder(mockBotInstance, [entry as unknown as Command, buildCommand('ping')]);
 
             expect(result).toEqual([{ name: 'ping' }]);
+        });
+
+        test('should skip a command without data', () => {
+            const commands = [buildCommand('broken', { data: null }), buildCommand('ping')];
+
+            expect(commandBuilder(mockBotInstance, commands)).toEqual([{ name: 'ping' }]);
         });
 
         test('should return an empty array for an empty commands input', () => {
