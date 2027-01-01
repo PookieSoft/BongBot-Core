@@ -254,6 +254,22 @@ describe('startups', () => {
             expect(() => commandBuilder(mockBotInstance, commands)).toThrow(new Error(message));
         });
 
+        test('should reject two commands with the same name', () => {
+            const commands = [buildCommand('ping'), buildCommand('ping')];
+
+            expect(() => commandBuilder(mockBotInstance, commands)).toThrow('The command "ping" is already registered');
+        });
+
+        test('should reject a command that an earlier call registered', () => {
+            const ping = buildCommand('ping');
+            commandBuilder(mockBotInstance, [ping]);
+
+            expect(() => commandBuilder(mockBotInstance, [buildCommand('ping')])).toThrow(
+                'The command "ping" is already registered'
+            );
+            expect(mockBotInstance.commands.get('ping')).toBe(ping);
+        });
+
         test('should return an empty array for an empty commands input', () => {
             const result = commandBuilder(mockBotInstance, []);
             expect(result).toHaveLength(0);
