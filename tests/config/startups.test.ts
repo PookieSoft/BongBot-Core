@@ -232,7 +232,7 @@ describe('startups', () => {
         });
 
         test.each([null, undefined, false])('should skip %s, so commands can be included conditionally', (entry) => {
-            const result = commandBuilder(mockBotInstance, [entry as unknown as Command, buildCommand('ping')]);
+            const result = commandBuilder(mockBotInstance, [entry, buildCommand('ping')]);
 
             expect(result).toEqual([{ name: 'ping' }]);
         });
