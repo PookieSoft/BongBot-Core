@@ -314,7 +314,7 @@ export function commandBuilder(bot: ExtendedClient, commandsArray: (Command | nu
     for (const [index, command] of commandsArray.entries()) {
         if (command === null || command === undefined || command === false) continue;
         assertComplete(command, index);
-        const { name } = command.data;
+        const name = command.data.name;
         if (bot.commands.has(name)) throw new Error(`The command "${name}" is already registered`);
         bot.commands.set(name, command);
         commands.push(command.data.toJSON());
