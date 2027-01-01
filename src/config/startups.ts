@@ -1,6 +1,7 @@
 import { GatewayIntentBits, MessageFlags, SlashCommandBuilder } from 'discord.js';
 import type {
     Message,
+    MessageReplyOptions,
     InteractionReplyOptions,
     TextBasedChannel,
     Interaction,
@@ -31,6 +32,7 @@ type BotEventHandler = (bot: ExtendedClient, additionalFunctions: string[], ...a
 
 const handlerMap: Map<string, BotEventHandler> = new Map([
     ['interactionCreate', async (bot, funcs, interaction) => await interactionCreateHandler(interaction, bot, funcs)],
+    ['messageCreate', async (bot, _funcs, message) => await messageCreateHandler(message, bot)],
 ]);
 
 /**
@@ -215,6 +217,24 @@ async function interactionCreateHandler(
         }
         await interaction.followUp((await buildUnknownError(error)) as InteractionReplyOptions);
     }
+}
+
+/** Answers a message that mentions the bot with the first command that has the hook for it. */
+async function messageCreateHandler(message: Message, bot: ExtendedClient): Promise<void> {
+    const botId = bot.user!.id;
+    if (message.author.bot || !message.mentions.users.has(botId)) return;
+    const text = message.content.replace(new RegExp(`<@!?${botId}>`, 'g'), '').trim();
+    const hook = text ? 'executeLegacy' : 'executeReply';
+    const command = bot.commands.find((candidate) => candidate[hook]);
+    if (!command) return;
+
+    const thinking = await message.reply({
+        content: 'BongBot is thinking...',
+        allowedMentions: { repliedUser: false },
+    });
+    const response: unknown = await command[hook]!(message, bot);
+    await thinking.delete();
+    await message.reply(response as MessageReplyOptions);
 }
 
 const postDeploymentMessage = async (bot: ExtendedClient) => {
