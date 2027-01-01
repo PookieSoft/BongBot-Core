@@ -113,7 +113,7 @@ npx prettier --check .
 The `Command` interface in `startups.ts` defines what consumer commands export:
 
 - `data`: SlashCommandBuilder definition
-- `fullDesc`: Object with `description` and `options` for the help command
+- `fullDesc` (optional): Object with `description` and `options` for the help command
 - `execute(interaction, bot)`: Main handler for slash commands. Returns a `CommandResponse`
 - `msgFlag` (optional): `MessageFlags.Ephemeral`, to show the reply only to the user who ran the command
 - `executeComponent(interaction, bot)` (optional): Handles buttons and menus whose custom ID starts with the command's name and a colon

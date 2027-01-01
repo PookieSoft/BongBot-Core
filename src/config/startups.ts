@@ -370,7 +370,7 @@ export interface Command {
     /** The slash command definition as built with discord.js builders. */
     data: SlashCommandBuilder | SlashCommandOptionsOnlyBuilder | SlashCommandSubcommandsOnlyBuilder;
     /** What the help command shows. */
-    fullDesc: { description: string; options: { name: string; description: string }[] };
+    fullDesc?: { description: string; options: { name: string; description: string }[] };
     /** Set this to make the reply visible only to the user who ran the command. */
     msgFlag?: MessageFlags.Ephemeral;
     /** Called when a user invokes this command. */
