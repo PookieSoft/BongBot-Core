@@ -997,5 +997,43 @@ describe('startups', () => {
             expect(message.reply).not.toHaveBeenCalled();
             expect(mockLoggerError).not.toHaveBeenCalled();
         });
+
+        const failure = new Error('Unknown Message');
+
+        test.each([
+            ['the command fails', () => executeReply.mockRejectedValueOnce(failure)],
+            ['the "thinking" reply fails', (reply: any) => reply.mockRejectedValueOnce(failure)],
+        ])('should reply with the error if %s', async (_when, fail) => {
+            const message = buildMessage(MENTION);
+            fail(message.reply);
+            await startWithMentions();
+
+            await triggerEvent('messageCreate', message);
+
+            expect(mockBuildUnknownError).toHaveBeenCalledExactlyOnceWith(failure);
+            expect(message.reply).toHaveBeenLastCalledWith(expect.objectContaining({ isError: true }));
+        });
+
+        test('should still send the answer if the "thinking" message is already gone', async () => {
+            const message = buildMessage(MENTION);
+            thinking.delete.mockRejectedValueOnce(failure);
+            await startWithMentions();
+
+            await triggerEvent('messageCreate', message);
+
+            expect(mockLoggerError).toHaveBeenCalledExactlyOnceWith(failure);
+            expect(message.reply).toHaveBeenLastCalledWith({ content: 'a quote' });
+        });
+
+        test('should log an error if the answer cannot be sent', async () => {
+            const message = buildMessage(MENTION);
+            message.reply.mockResolvedValueOnce(thinking).mockRejectedValueOnce(failure);
+            await startWithMentions();
+
+            await triggerEvent('messageCreate', message);
+
+            expect(mockLoggerError).toHaveBeenCalledExactlyOnceWith(failure);
+            expect(message.reply).toHaveBeenCalledTimes(2);
+        });
     });
 });
