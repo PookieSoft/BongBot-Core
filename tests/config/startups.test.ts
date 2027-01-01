@@ -210,51 +210,36 @@ describe('startups', () => {
 
     // ── commandBuilder ──────────────────────────────────────────────────────────
     describe('commandBuilder', () => {
-        test('should add valid SlashCommand commands to bot.commands and return JSON array', () => {
-            const validCommand = {
-                data: new MockSlashCommandBuilder() as unknown as SlashCommandBuilder,
-                execute: vi.fn<() => Promise<any>>(),
-            };
-            (validCommand.data as any).name = 'ping';
+        const buildCommand = (name: string, overrides = {}) =>
+            ({
+                data: new MockSlashCommandBuilder().setName(name),
+                execute: vi.fn(),
+                fullDesc: { description: 'Does something', options: [] },
+                ...overrides,
+            }) as unknown as Command;
 
-            const result = commandBuilder(mockBotInstance, [validCommand]);
+        test('should add commands to bot.commands and return their JSON', () => {
+            const ping = buildCommand('ping');
+            const roll = buildCommand('roll');
 
-            expect(mockBotInstance.commands.get('ping')).toBe(validCommand);
-            expect(result).toEqual([{ name: 'ping' }]);
+            const result = commandBuilder(mockBotInstance, [ping, roll]);
+
+            expect([...mockBotInstance.commands]).toEqual([
+                ['ping', ping],
+                ['roll', roll],
+            ]);
+            expect(result).toEqual([{ name: 'ping' }, { name: 'roll' }]);
         });
 
-        test('should handle a mix of valid and invalid commands', () => {
-            const validCommand = {
-                data: new MockSlashCommandBuilder() as unknown as SlashCommandBuilder,
-                execute: vi.fn<() => Promise<any>>(),
-            };
-            (validCommand.data as any).name = 'valid';
-            const invalidCmd = {
-                data: null as unknown as SlashCommandBuilder,
-                execute: vi.fn<() => Promise<any>>(),
-            };
+        test.each([null, undefined, false])('should skip %s, so commands can be included conditionally', (entry) => {
+            const result = commandBuilder(mockBotInstance, [entry as unknown as Command, buildCommand('ping')]);
 
-            const result = commandBuilder(mockBotInstance, [validCommand, invalidCmd]);
-
-            expect(result).toHaveLength(1);
-            expect(result[0]).toEqual({ name: 'valid' });
+            expect(result).toEqual([{ name: 'ping' }]);
         });
 
         test('should return an empty array for an empty commands input', () => {
             const result = commandBuilder(mockBotInstance, []);
             expect(result).toHaveLength(0);
-        });
-
-        test('should register multiple valid commands', () => {
-            const cmd1 = { data: new MockSlashCommandBuilder(), execute: vi.fn() };
-            const cmd2 = { data: new MockSlashCommandBuilder(), execute: vi.fn() };
-            (cmd1.data as any).name = 'cmd1';
-            (cmd2.data as any).name = 'cmd2';
-
-            const result = commandBuilder(mockBotInstance, [cmd1 as unknown as Command, cmd2 as unknown as Command]);
-
-            expect(result).toHaveLength(2);
-            expect(mockBotInstance.commands.size).toBe(2);
         });
     });
 
