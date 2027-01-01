@@ -78,7 +78,8 @@ export class Caller {
         responseType: ResponseType = 'json',
         signal?: AbortSignal
     ) {
-        return await get(url, path, params, headers, responseType, signal);
+        const config = { method: 'GET', headers, signal };
+        return await makeCallout(constructFullPath(url, path, params), config, responseType);
     }
 
     /**
@@ -100,7 +101,8 @@ export class Caller {
         body?: any,
         signal?: AbortSignal
     ) {
-        return await post(url, path, headers, body, signal);
+        const config = { method: 'POST', headers, body: JSON.stringify(body), signal };
+        return await makeCallout(constructFullPath(url, path), config);
     }
 
     /**
@@ -128,43 +130,6 @@ export class Caller {
             signal?.addEventListener('abort', () => socket.close());
         });
     }
-}
-
-/**
- * Default export exposes a functional GET/POST surface for callers that do
- * not need an instance (e.g. `import Caller from 'bongbot-core'; Caller.get(...)`).
- */
-export default { get, post };
-
-async function get(
-    url: string,
-    path?: string | null,
-    params?: string | null,
-    headers?: { [key: string]: any },
-    responseType: ResponseType = 'json',
-    signal?: AbortSignal
-) {
-    const config = {
-        method: 'GET',
-        headers: headers,
-        signal,
-    };
-    return await makeCallout(constructFullPath(url, path, params), config, responseType);
-}
-async function post(
-    url: string,
-    path?: string | null,
-    headers?: { [key: string]: any } | null,
-    body?: any,
-    signal?: AbortSignal
-) {
-    const config = {
-        method: 'POST',
-        headers: headers,
-        body: JSON.stringify(body),
-        signal,
-    };
-    return await makeCallout(constructFullPath(url, path), config);
 }
 
 function constructFullPath(url: string, path?: string | null, params?: string | null) {

@@ -25,9 +25,11 @@ vi.doMock('dns/promises', () => ({
     resolve6: mockResolve6,
 }));
 
-const { default: caller, Caller } = await import('../../src/helpers/caller.js');
+const { Caller } = await import('../../src/helpers/caller.js');
 
 describe('caller helper', () => {
+    const caller = new Caller();
+
     // Use shared setup utility instead of duplicating MSW setup
     setupStandardTestEnvironment();
 
@@ -36,7 +38,7 @@ describe('caller helper', () => {
         delete process.env.PTERODACTYL_ALLOWED_HOSTS;
     });
 
-    describe('default export (get/post functions)', () => {
+    describe('get and post', () => {
         test('get method should make a successful GET request with params and headers', async () => {
             const mockUrl = 'http://test.com';
             const mockPath = '/api/data';
@@ -282,49 +284,11 @@ describe('caller helper', () => {
         });
     });
 
-    describe('Caller class', () => {
-        let callerInstance: InstanceType<typeof Caller>;
-
-        beforeEach(() => {
-            callerInstance = new Caller();
-        });
-
-        test('get method should call the get function', async () => {
-            server.use(
-                http.get('http://test.com/api/data', () => {
-                    return HttpResponse.json({ success: true });
-                })
-            );
-
-            const result = await callerInstance.get('http://test.com', '/api/data', null, {});
-            expect(result).toEqual({ success: true });
-        });
-
-        test('get method should pass the binary response type through', async () => {
-            const result = await callerInstance.get('http://test.com', '/api/image', null, {}, 'binary');
-            expect(result.contentType).toBe('image/png');
-        });
-
-        test('post method should call the post function', async () => {
-            server.use(
-                http.post('http://test.com/api/create', () => {
-                    return HttpResponse.json({ created: true });
-                })
-            );
-
-            const result = await callerInstance.post('http://test.com', '/api/create', {}, { data: 'test' });
-            expect(result).toEqual({ created: true });
-        });
-    });
-
     describe('abort signal', () => {
         const REASON = new Error('took too long');
-        const instance = new Caller();
         const requests: [string, (signal: AbortSignal, url?: string) => Promise<unknown>][] = [
             ['caller.get', (signal, url = 'http://test.com') => caller.get(url, '/slow', null, {}, 'json', signal)],
             ['caller.post', (signal, url = 'http://test.com') => caller.post(url, '/slow', {}, {}, signal)],
-            ['Caller.get', (signal, url = 'http://test.com') => instance.get(url, '/slow', null, {}, 'json', signal)],
-            ['Caller.post', (signal, url = 'http://test.com') => instance.post(url, '/slow', {}, {}, signal)],
         ];
 
         test.each(requests)(
@@ -386,7 +350,7 @@ describe('caller helper', () => {
 
         // Waits for the address check, which runs before the socket is created
         async function openSocket(...args: Parameters<InstanceType<typeof Caller>['openWebSocket']>) {
-            const opening = new Caller().openWebSocket(...args);
+            const opening = caller.openWebSocket(...args);
             opening.catch(() => {});
             await new Promise((resolve) => setImmediate(resolve));
             return { opening };
@@ -469,20 +433,12 @@ describe('caller helper', () => {
     });
 
     describe('validateServerSSRF', () => {
-        let callerInstance: InstanceType<typeof Caller>;
-
-        beforeEach(() => {
-            callerInstance = new Caller();
-        });
-
         test('should reject invalid URL format', async () => {
-            await expect(callerInstance.validateServerSSRF('not-a-valid-url')).rejects.toThrow(
-                'Invalid server URL format.'
-            );
+            await expect(caller.validateServerSSRF('not-a-valid-url')).rejects.toThrow('Invalid server URL format.');
         });
 
         test('should reject non-HTTPS URLs', async () => {
-            await expect(callerInstance.validateServerSSRF('http://example.com')).rejects.toThrow(
+            await expect(caller.validateServerSSRF('http://example.com')).rejects.toThrow(
                 'Server URL must use HTTPS protocol.'
             );
         });
@@ -491,12 +447,12 @@ describe('caller helper', () => {
             process.env.PTERODACTYL_ALLOWED_HOSTS = 'example.com,test.com';
             mockResolve4.mockResolvedValue(['8.8.8.8']);
             mockResolve6.mockResolvedValue([]);
-            await expect(callerInstance.validateServerSSRF('https://example.com')).resolves.toBeUndefined();
+            await expect(caller.validateServerSSRF('https://example.com')).resolves.toBeUndefined();
         });
 
         test('should reject URLs not in allowed hosts list', async () => {
             process.env.PTERODACTYL_ALLOWED_HOSTS = 'allowed.com';
-            await expect(callerInstance.validateServerSSRF('https://notallowed.com')).rejects.toThrow(
+            await expect(caller.validateServerSSRF('https://notallowed.com')).rejects.toThrow(
                 'Server URL hostname is not in the allowed hosts list.'
             );
         });
@@ -505,7 +461,7 @@ describe('caller helper', () => {
             mockResolve4.mockResolvedValue(['192.168.1.1']);
             mockResolve6.mockResolvedValue([]);
 
-            await expect(callerInstance.validateServerSSRF('https://private.example.com')).rejects.toThrow(
+            await expect(caller.validateServerSSRF('https://private.example.com')).rejects.toThrow(
                 'Server URL resolves to a private or reserved IP address.'
             );
         });
@@ -514,7 +470,7 @@ describe('caller helper', () => {
             mockResolve4.mockResolvedValue(['127.0.0.1']);
             mockResolve6.mockResolvedValue([]);
 
-            await expect(callerInstance.validateServerSSRF('https://localhost.example.com')).rejects.toThrow(
+            await expect(caller.validateServerSSRF('https://localhost.example.com')).rejects.toThrow(
                 'Server URL resolves to a private or reserved IP address.'
             );
         });
@@ -523,7 +479,7 @@ describe('caller helper', () => {
             mockResolve4.mockResolvedValue(['10.0.0.1']);
             mockResolve6.mockResolvedValue([]);
 
-            await expect(callerInstance.validateServerSSRF('https://internal.example.com')).rejects.toThrow(
+            await expect(caller.validateServerSSRF('https://internal.example.com')).rejects.toThrow(
                 'Server URL resolves to a private or reserved IP address.'
             );
         });
@@ -532,7 +488,7 @@ describe('caller helper', () => {
             mockResolve4.mockResolvedValue(['172.16.0.1']);
             mockResolve6.mockResolvedValue([]);
 
-            await expect(callerInstance.validateServerSSRF('https://internal.example.com')).rejects.toThrow(
+            await expect(caller.validateServerSSRF('https://internal.example.com')).rejects.toThrow(
                 'Server URL resolves to a private or reserved IP address.'
             );
         });
@@ -541,7 +497,7 @@ describe('caller helper', () => {
             mockResolve4.mockResolvedValue(['169.254.1.1']);
             mockResolve6.mockResolvedValue([]);
 
-            await expect(callerInstance.validateServerSSRF('https://linklocal.example.com')).rejects.toThrow(
+            await expect(caller.validateServerSSRF('https://linklocal.example.com')).rejects.toThrow(
                 'Server URL resolves to a private or reserved IP address.'
             );
         });
@@ -550,7 +506,7 @@ describe('caller helper', () => {
             mockResolve4.mockResolvedValue(['0.0.0.1']);
             mockResolve6.mockResolvedValue([]);
 
-            await expect(callerInstance.validateServerSSRF('https://zero.example.com')).rejects.toThrow(
+            await expect(caller.validateServerSSRF('https://zero.example.com')).rejects.toThrow(
                 'Server URL resolves to a private or reserved IP address.'
             );
         });
@@ -559,7 +515,7 @@ describe('caller helper', () => {
             mockResolve4.mockResolvedValue(['255.255.255.255']);
             mockResolve6.mockResolvedValue([]);
 
-            await expect(callerInstance.validateServerSSRF('https://broadcast.example.com')).rejects.toThrow(
+            await expect(caller.validateServerSSRF('https://broadcast.example.com')).rejects.toThrow(
                 'Server URL resolves to a private or reserved IP address.'
             );
         });
@@ -568,14 +524,14 @@ describe('caller helper', () => {
             mockResolve4.mockResolvedValue(['8.8.8.8']);
             mockResolve6.mockResolvedValue([]);
 
-            await expect(callerInstance.validateServerSSRF('https://public.example.com')).resolves.toBeUndefined();
+            await expect(caller.validateServerSSRF('https://public.example.com')).resolves.toBeUndefined();
         });
 
         test('should reject when hostname cannot be resolved', async () => {
             mockResolve4.mockResolvedValue([]);
             mockResolve6.mockResolvedValue([]);
 
-            await expect(callerInstance.validateServerSSRF('https://unresolvable.example.com')).rejects.toThrow(
+            await expect(caller.validateServerSSRF('https://unresolvable.example.com')).rejects.toThrow(
                 'Unable to resolve server hostname.'
             );
         });
@@ -584,7 +540,7 @@ describe('caller helper', () => {
             mockResolve4.mockRejectedValue(new Error('DNS error'));
             mockResolve6.mockRejectedValue(new Error('DNS error'));
 
-            await expect(callerInstance.validateServerSSRF('https://dns-error.example.com')).rejects.toThrow(
+            await expect(caller.validateServerSSRF('https://dns-error.example.com')).rejects.toThrow(
                 'Unable to resolve server hostname.'
             );
         });
@@ -593,21 +549,21 @@ describe('caller helper', () => {
             mockResolve4.mockResolvedValue(['8.8.8.8']);
             mockResolve6.mockRejectedValue(new Error('ENODATA - no AAAA record'));
 
-            await expect(callerInstance.validateServerSSRF('https://ipv4-only.example.com')).resolves.toBeUndefined();
+            await expect(caller.validateServerSSRF('https://ipv4-only.example.com')).resolves.toBeUndefined();
         });
 
         test('should succeed when only IPv6 resolves (IPv4 fails)', async () => {
             mockResolve4.mockRejectedValue(new Error('ENODATA - no A record'));
             mockResolve6.mockResolvedValue(['2001:4860:4860::8888']);
 
-            await expect(callerInstance.validateServerSSRF('https://ipv6-only.example.com')).resolves.toBeUndefined();
+            await expect(caller.validateServerSSRF('https://ipv6-only.example.com')).resolves.toBeUndefined();
         });
 
         test('should fail when IPv4 fails and IPv6 returns empty', async () => {
             mockResolve4.mockRejectedValue(new Error('DNS error'));
             mockResolve6.mockResolvedValue([]);
 
-            await expect(callerInstance.validateServerSSRF('https://partial-fail.example.com')).rejects.toThrow(
+            await expect(caller.validateServerSSRF('https://partial-fail.example.com')).rejects.toThrow(
                 'Unable to resolve server hostname.'
             );
         });
@@ -616,7 +572,7 @@ describe('caller helper', () => {
             mockResolve4.mockResolvedValue([]);
             mockResolve6.mockRejectedValue(new Error('DNS error'));
 
-            await expect(callerInstance.validateServerSSRF('https://partial-fail.example.com')).rejects.toThrow(
+            await expect(caller.validateServerSSRF('https://partial-fail.example.com')).rejects.toThrow(
                 'Unable to resolve server hostname.'
             );
         });
@@ -626,7 +582,7 @@ describe('caller helper', () => {
             mockResolve4.mockResolvedValue([]);
             mockResolve6.mockResolvedValue(['::1']);
 
-            await expect(callerInstance.validateServerSSRF('https://ipv6-loopback.example.com')).rejects.toThrow(
+            await expect(caller.validateServerSSRF('https://ipv6-loopback.example.com')).rejects.toThrow(
                 'Server URL resolves to a private or reserved IP address.'
             );
         });
@@ -635,7 +591,7 @@ describe('caller helper', () => {
             mockResolve4.mockResolvedValue([]);
             mockResolve6.mockResolvedValue(['fc00::1']);
 
-            await expect(callerInstance.validateServerSSRF('https://ipv6-ula.example.com')).rejects.toThrow(
+            await expect(caller.validateServerSSRF('https://ipv6-ula.example.com')).rejects.toThrow(
                 'Server URL resolves to a private or reserved IP address.'
             );
         });
@@ -644,7 +600,7 @@ describe('caller helper', () => {
             mockResolve4.mockResolvedValue([]);
             mockResolve6.mockResolvedValue(['fd00::1']);
 
-            await expect(callerInstance.validateServerSSRF('https://ipv6-ula-fd.example.com')).rejects.toThrow(
+            await expect(caller.validateServerSSRF('https://ipv6-ula-fd.example.com')).rejects.toThrow(
                 'Server URL resolves to a private or reserved IP address.'
             );
         });
@@ -653,7 +609,7 @@ describe('caller helper', () => {
             mockResolve4.mockResolvedValue([]);
             mockResolve6.mockResolvedValue(['fe80::1']);
 
-            await expect(callerInstance.validateServerSSRF('https://ipv6-linklocal.example.com')).rejects.toThrow(
+            await expect(caller.validateServerSSRF('https://ipv6-linklocal.example.com')).rejects.toThrow(
                 'Server URL resolves to a private or reserved IP address.'
             );
         });
@@ -662,7 +618,7 @@ describe('caller helper', () => {
             mockResolve4.mockResolvedValue([]);
             mockResolve6.mockResolvedValue(['fe90::1']);
 
-            await expect(callerInstance.validateServerSSRF('https://ipv6-linklocal2.example.com')).rejects.toThrow(
+            await expect(caller.validateServerSSRF('https://ipv6-linklocal2.example.com')).rejects.toThrow(
                 'Server URL resolves to a private or reserved IP address.'
             );
         });
@@ -671,7 +627,7 @@ describe('caller helper', () => {
             mockResolve4.mockResolvedValue([]);
             mockResolve6.mockResolvedValue(['::ffff:192.168.1.1']);
 
-            await expect(callerInstance.validateServerSSRF('https://ipv4-mapped.example.com')).rejects.toThrow(
+            await expect(caller.validateServerSSRF('https://ipv4-mapped.example.com')).rejects.toThrow(
                 'Server URL resolves to a private or reserved IP address.'
             );
         });
@@ -680,23 +636,21 @@ describe('caller helper', () => {
             mockResolve4.mockResolvedValue([]);
             mockResolve6.mockResolvedValue(['2001:4860:4860::8888']);
 
-            await expect(callerInstance.validateServerSSRF('https://ipv6-valid.example.com')).resolves.toBeUndefined();
+            await expect(caller.validateServerSSRF('https://ipv6-valid.example.com')).resolves.toBeUndefined();
         });
 
         test('should accept IPv4-mapped IPv6 addresses with public IPv4', async () => {
             mockResolve4.mockResolvedValue([]);
             mockResolve6.mockResolvedValue(['::ffff:8.8.8.8']);
 
-            await expect(
-                callerInstance.validateServerSSRF('https://ipv4-mapped-public.example.com')
-            ).resolves.toBeUndefined();
+            await expect(caller.validateServerSSRF('https://ipv4-mapped-public.example.com')).resolves.toBeUndefined();
         });
 
         test('should handle invalid IPv4 format (too many octets)', async () => {
             mockResolve4.mockResolvedValue(['1.2.3.4.5']);
             mockResolve6.mockResolvedValue([]);
 
-            await expect(callerInstance.validateServerSSRF('https://invalid-ip.example.com')).rejects.toThrow(
+            await expect(caller.validateServerSSRF('https://invalid-ip.example.com')).rejects.toThrow(
                 'Server URL resolves to a private or reserved IP address.'
             );
         });
@@ -705,7 +659,7 @@ describe('caller helper', () => {
             mockResolve4.mockResolvedValue(['256.1.1.1']);
             mockResolve6.mockResolvedValue([]);
 
-            await expect(callerInstance.validateServerSSRF('https://invalid-ip.example.com')).rejects.toThrow(
+            await expect(caller.validateServerSSRF('https://invalid-ip.example.com')).rejects.toThrow(
                 'Server URL resolves to a private or reserved IP address.'
             );
         });
@@ -714,7 +668,7 @@ describe('caller helper', () => {
             mockResolve4.mockResolvedValue(['-1.1.1.1']);
             mockResolve6.mockResolvedValue([]);
 
-            await expect(callerInstance.validateServerSSRF('https://invalid-ip.example.com')).rejects.toThrow(
+            await expect(caller.validateServerSSRF('https://invalid-ip.example.com')).rejects.toThrow(
                 'Server URL resolves to a private or reserved IP address.'
             );
         });
@@ -723,13 +677,13 @@ describe('caller helper', () => {
             process.env.PTERODACTYL_ALLOWED_HOSTS = 'EXAMPLE.COM, Test.Com ';
             mockResolve4.mockResolvedValue(['8.8.8.8']);
             mockResolve6.mockResolvedValue([]);
-            await expect(callerInstance.validateServerSSRF('https://example.com')).resolves.toBeUndefined();
+            await expect(caller.validateServerSSRF('https://example.com')).resolves.toBeUndefined();
         });
 
         test('should handle URL with IP address hostname directly (skip DNS resolution)', async () => {
             // When hostname is already an IP address, net.isIP returns truthy
             // and DNS resolution is skipped
-            await expect(callerInstance.validateServerSSRF('https://8.8.8.8')).resolves.toBeUndefined();
+            await expect(caller.validateServerSSRF('https://8.8.8.8')).resolves.toBeUndefined();
 
             // DNS resolution should NOT have been called since hostname is an IP
             expect(mockResolve4).not.toHaveBeenCalled();
@@ -737,13 +691,13 @@ describe('caller helper', () => {
         });
 
         test('should reject URL with private IP address hostname', async () => {
-            await expect(callerInstance.validateServerSSRF('https://192.168.1.1')).rejects.toThrow(
+            await expect(caller.validateServerSSRF('https://192.168.1.1')).rejects.toThrow(
                 'Server URL resolves to a private or reserved IP address.'
             );
         });
 
         test('should reject URL with loopback IP address hostname', async () => {
-            await expect(callerInstance.validateServerSSRF('https://127.0.0.1')).rejects.toThrow(
+            await expect(caller.validateServerSSRF('https://127.0.0.1')).rejects.toThrow(
                 'Server URL resolves to a private or reserved IP address.'
             );
         });
