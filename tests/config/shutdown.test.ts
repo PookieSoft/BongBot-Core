@@ -72,7 +72,7 @@ describe('shutdown', () => {
 
     describe('closeOnStopSignal', () => {
         async function startBot() {
-            const bot = { destroy: vi.fn(async () => void steps.push('disconnect')) };
+            const bot = { destroy: vi.fn(async (): Promise<void> => void steps.push('disconnect')) };
             const core = await loadCore();
             core.closeOnStopSignal(bot as any);
             return { ...core, bot };

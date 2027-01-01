@@ -26,6 +26,26 @@ jobs:
             environment: Dev
         secrets: inherit
 
+    # Dependabot's pull requests are checked in deploy-develop-dependabot.yml, where auto-merge waits for it.
+    checks:
+        if: github.actor != 'dependabot[bot]'
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+            packages: read
+        steps:
+            - uses: actions/checkout@v5
+            - uses: PookieSoft/workflows/.github/actions/setup-runtime@v1
+              with:
+                  runtime: node
+            - uses: PookieSoft/workflows/.github/actions/install-deps@v1
+              with:
+                  runtime: node
+              env:
+                  NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+            - name: Check types
+              run: npm run typecheck
+
     # Consumers may run Core under Bun. MSW cannot intercept requests there, so this runs the tests that need no HTTP.
     test-bun:
         runs-on: ubuntu-latest
