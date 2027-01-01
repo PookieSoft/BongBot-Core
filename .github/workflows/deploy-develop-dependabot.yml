@@ -27,13 +27,32 @@ jobs:
             environment: Dev
         secrets: inherit
 
-    # Approve and merge the Dependabot PR once `ci` has passed. Major version updates are left for a
+    checks:
+        if: github.actor == 'dependabot[bot]'
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+            packages: read
+        steps:
+            - uses: actions/checkout@v5
+            - uses: PookieSoft/workflows/.github/actions/setup-runtime@v1
+              with:
+                  runtime: node
+            - uses: PookieSoft/workflows/.github/actions/install-deps@v1
+              with:
+                  runtime: node
+              env:
+                  NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+            - name: Check types
+              run: npm run typecheck
+
+    # Approve and merge the Dependabot PR once `ci` and `checks` have passed. Major version updates are left for a
     # human. A merge made with GITHUB_TOKEN does not fire the `push` trigger on deploy.yml, so this job
     # starts the release itself with workflow_dispatch, which GITHUB_TOKEN is allowed to trigger.
     # Needs the repo setting "Allow GitHub Actions to create and approve pull requests", because the
     # main ruleset requires one approving review.
     auto-merge:
-        needs: ci
+        needs: [ci, checks]
         if: github.actor == 'dependabot[bot]' && github.event.pull_request.user.login == 'dependabot[bot]'
         runs-on: ubuntu-latest
         timeout-minutes: 30

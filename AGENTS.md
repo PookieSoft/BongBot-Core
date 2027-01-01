@@ -93,6 +93,9 @@ npx vitest run tests/helpers/caller.test.ts
 # Run tests matching a pattern
 npx vitest run -t "should return"
 
+# Check the types of src/ and tests/
+npm run typecheck
+
 # Format with Prettier
 npx prettier --write .
 npx prettier --check .
