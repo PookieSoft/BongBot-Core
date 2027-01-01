@@ -297,7 +297,7 @@ async function deleteDeploymentMessage(bot: ExtendedClient, message: Message): P
  * @param bot            The bot instance whose `commands` collection will be populated.
  * @param commandsArray  Commands to register.
  * @returns Array of command payloads suitable for `client.application.commands.set(...)`.
- * @throws {Error} If a command lacks `data.name`, `execute` or `fullDesc.description`, or its name is already registered.
+ * @throws {Error} If a command lacks `data.name` or `execute`, or its name is already registered.
  *
  * @example
  * ```ts
@@ -323,11 +323,10 @@ export function commandBuilder(bot: ExtendedClient, commandsArray: (Command | nu
 }
 
 /** Types do not cover this, because esbuild and Vitest strip them. */
-function assertComplete({ data, execute, fullDesc }: Partial<Command>, index: number): void {
+function assertComplete({ data, execute }: Partial<Command>, index: number): void {
     const missing: string[] = [];
     if (!data?.name) missing.push('data.name');
     if (typeof execute !== 'function') missing.push('execute');
-    if (!fullDesc?.description) missing.push('fullDesc.description');
     if (missing.length === 0) return;
     const label = data?.name ? `"${data.name}"` : `at index ${index}`;
     throw new Error(`The command ${label} is missing ${missing.join(', ')}`);
