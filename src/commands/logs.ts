@@ -19,7 +19,9 @@ import type {
     MessageComponentInteraction,
     Team,
 } from 'discord.js';
-import type { ExtendedClient, Logger } from '../helpers/interfaces.js';
+import type { Command } from '../config/startups.js';
+import type { ExtendedClient } from '../extended_client.js';
+import type { Logger } from '../helpers/interfaces.js';
 import { LOG_LEVELS } from '../loggers/types.js';
 import type { LogEntry, LogLevel, LogPage, LogPosition, LogQuery } from '../loggers/types.js';
 
@@ -91,7 +93,7 @@ export const LOGS_COMMAND = {
         const { embeds, components } = buildPageReply(logger.read(query), query.level);
         await interaction.editReply({ embeds, components });
     },
-};
+} satisfies Command;
 
 async function authorise(userId: string, bot: ExtendedClient): Promise<Authorisation> {
     if (!(await isOwner(userId, bot))) return { refusal: NOT_OWNER };

@@ -1,5 +1,6 @@
 import { EmbedBuilder, Colors } from 'discord.js';
-import type { ExtendedClient, GithubInfo, GithubBranchResponse, GithubTagResponse } from '../helpers/interfaces.js';
+import type { ExtendedClient } from '../extended_client.js';
+import type { GithubInfo, GithubBranchResponse, GithubTagResponse } from '../helpers/interfaces.js';
 
 let apiResponse: GithubInfo | undefined;
 const timestamp = Math.floor(Date.now() / 1000);

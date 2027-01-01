@@ -1,12 +1,5 @@
-import type { ChatInputCommandInteraction, Client, Collection } from 'discord.js';
+import type { ChatInputCommandInteraction } from 'discord.js';
 import type { LogEntry, LogPage, LogPosition, LogQuery } from '../loggers/types.js';
-
-export interface ExtendedClient extends Client {
-    version: string;
-    commands: Collection<string, any>;
-    logger: Logger;
-    deploymentInfo: GithubInfo;
-}
 
 export interface GithubBranchResponse {
     commit: {

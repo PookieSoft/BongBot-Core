@@ -1,4 +1,5 @@
 import { Client, ClientOptions, Collection } from 'discord.js';
+import type { Command } from './config/startups.js';
 import { GithubInfo, Logger } from './helpers/interfaces.js';
 
 /**
@@ -10,7 +11,7 @@ export class ExtendedClient extends Client {
     /** Logger instance associated with this bot. Guaranteed non-null. */
     readonly logger: Logger;
     /** In-memory registry of slash commands keyed by command name. */
-    readonly commands: Collection<string, any> = new Collection();
+    readonly commands: Collection<string, Command> = new Collection();
     /** Release tag used as the user-facing version (sourced from `deploymentInfo.tag`). */
     readonly version: string;
     /** GitHub deployment metadata used by the info card and footer. */

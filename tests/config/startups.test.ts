@@ -356,7 +356,7 @@ describe('startups', () => {
             const { interaction, mockCommand } = buildMockInteraction();
             mockBotInstance.commands.set('test-cmd', mockCommand);
 
-            await startWithFunctions('Owner', 'Repo', cmdBuilder, ['onPostExecute']);
+            await startWithFunctions('Owner', 'Repo', cmdBuilder, ['setupCollector']);
             await triggerEvent('interactionCreate', interaction);
 
             // The handler ran (deferReply was called), confirming additionalFunctions were passed in
@@ -475,17 +475,17 @@ describe('startups', () => {
                 owner: 'TestOwner',
                 repo: 'TestRepo',
                 commandBuilder: vi.fn(() => []),
-                additionalFunctions: ['afterExecute'],
+                additionalFunctions: ['setupCollector'],
             });
 
-            const afterExecute = vi.fn<any>().mockResolvedValue(undefined);
+            const setupCollector = vi.fn<any>().mockResolvedValue(undefined);
             const { interaction, mockCommand } = buildMockInteraction();
-            (mockCommand as any).afterExecute = afterExecute;
+            (mockCommand as any).setupCollector = setupCollector;
             mockBotInstance.commands.set('test-cmd', mockCommand);
 
             await triggerEvent('interactionCreate', interaction);
 
-            expect(afterExecute).toHaveBeenCalledWith(interaction, { id: 'msg-id' });
+            expect(setupCollector).toHaveBeenCalledWith(interaction, { id: 'msg-id' });
         });
 
         test('should skip additional function names that do not exist on the command', async () => {
@@ -494,7 +494,7 @@ describe('startups', () => {
                 owner: 'TestOwner',
                 repo: 'TestRepo',
                 commandBuilder: vi.fn(() => []),
-                additionalFunctions: ['nonExistentFunction'],
+                additionalFunctions: ['setupCollector'],
             });
 
             const { interaction, mockCommand } = buildMockInteraction();
