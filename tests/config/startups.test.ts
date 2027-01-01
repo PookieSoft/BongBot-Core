@@ -1,5 +1,4 @@
 import { vi, describe, test, expect, beforeEach, afterEach } from 'vitest';
-import { SlashCommandBuilder } from 'discord.js';
 import { Command } from '../../src/config/startups.js';
 
 // ── Mock crypto ────────────────────────────────────────────────────────────────
@@ -231,11 +230,14 @@ describe('startups', () => {
             expect(result).toEqual([{ name: 'ping' }, { name: 'roll' }]);
         });
 
-        test.each([null, undefined, false])('should skip %s, so commands can be included conditionally', (entry) => {
-            const result = commandBuilder(mockBotInstance, [entry, buildCommand('ping')]);
+        test.each([null, undefined, false] as const)(
+            'should skip %s, so commands can be included conditionally',
+            (entry) => {
+                const result = commandBuilder(mockBotInstance, [entry, buildCommand('ping')]);
 
-            expect(result).toEqual([{ name: 'ping' }]);
-        });
+                expect(result).toEqual([{ name: 'ping' }]);
+            }
+        );
 
         test.each([
             ['data', { data: undefined }, 'The command at index 1 is missing data.name'],
