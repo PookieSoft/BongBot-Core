@@ -297,7 +297,7 @@ async function deleteDeploymentMessage(bot: ExtendedClient, message: Message): P
  * @param bot            The bot instance whose `commands` collection will be populated.
  * @param commandsArray  Commands to register.
  * @returns Array of command payloads suitable for `client.application.commands.set(...)`.
- * @throws {Error} If a command lacks `data.name`, `execute` or `fullDesc.description`.
+ * @throws {Error} If a command lacks `data.name`, `execute` or `fullDesc.description`, or its name is already registered.
  *
  * @example
  * ```ts
@@ -314,7 +314,9 @@ export function commandBuilder(bot: ExtendedClient, commandsArray: (Command | nu
     for (const [index, command] of commandsArray.entries()) {
         if (command === null || command === undefined || command === false) continue;
         assertComplete(command, index);
-        bot.commands!.set(command.data.name, command);
+        const { name } = command.data;
+        if (bot.commands.has(name)) throw new Error(`The command "${name}" is already registered`);
+        bot.commands.set(name, command);
         commands.push(command.data.toJSON());
     }
     return commands;
