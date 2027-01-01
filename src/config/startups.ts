@@ -212,7 +212,7 @@ async function interactionCreateHandler(
         if (interaction.replied) {
             await interaction.deleteReply();
         }
-        await interaction.followUp((await buildUnknownError(error)) as InteractionReplyOptions);
+        await interaction.followUp(await buildUnknownError(error));
     }
 }
 
