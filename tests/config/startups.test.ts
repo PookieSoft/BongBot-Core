@@ -1,4 +1,5 @@
 import { vi, describe, test, expect, beforeEach, afterEach } from 'vitest';
+import { Collection } from 'discord.js';
 import { Command } from '../../src/config/startups.js';
 
 // ── Mock crypto ────────────────────────────────────────────────────────────────
@@ -94,7 +95,7 @@ function buildMockBot() {
     capturedEventHandlers = new Map();
 
     const bot: any = {
-        commands: new Map(),
+        commands: new Collection(),
         logger: mockLogger,
         user: {
             id: 'bot-user-id',
@@ -152,6 +153,7 @@ function buildMockInteraction(
     const interaction: any = {
         isCommand: vi.fn(() => isCommand),
         isMessageComponent: vi.fn(() => false),
+        isAutocomplete: vi.fn(() => false),
         commandName,
         replied,
         deferReply: vi.fn<any>().mockResolvedValue(undefined),
@@ -842,6 +844,50 @@ describe('startups', () => {
         });
     });
 
+    // ── Autocomplete ────────────────────────────────────────────────────────────
+    describe('autocomplete', () => {
+        const autocomplete = vi.fn<any>();
+        const type = (commandName: string) => ({
+            isMessageComponent: () => false,
+            isAutocomplete: () => true,
+            isCommand: () => false,
+            commandName,
+        });
+
+        beforeEach(async () => {
+            await startBot({ owner: 'TestOwner', repo: 'TestRepo', commandBuilder: () => [] });
+            mockBotInstance.commands.set('booru', { autocomplete });
+            mockBotInstance.commands.set('ping', { execute: vi.fn() });
+        });
+
+        test('should send autocomplete to its command', async () => {
+            const interaction = type('booru');
+
+            await triggerEvent('interactionCreate', interaction);
+
+            expect(autocomplete).toHaveBeenCalledExactlyOnceWith(interaction);
+        });
+
+        test.each([
+            ['the command has no autocomplete', 'ping'],
+            ['no command has that name', 'unknown'],
+        ])('should do nothing if %s', async (_when, commandName) => {
+            await triggerEvent('interactionCreate', type(commandName));
+
+            expect(autocomplete).not.toHaveBeenCalled();
+            expect(mockLoggerError).not.toHaveBeenCalled();
+        });
+
+        test('should log an error from autocomplete', async () => {
+            const failure = new Error('Unknown interaction');
+            autocomplete.mockRejectedValueOnce(failure);
+
+            await triggerEvent('interactionCreate', type('booru'));
+
+            expect(mockLoggerError).toHaveBeenCalledExactlyOnceWith(failure);
+        });
+    });
+
     // ── Buttons and menus ───────────────────────────────────────────────────────
     describe('message components', () => {
         const executeComponent = vi.fn<any>();
@@ -878,6 +924,136 @@ describe('startups', () => {
             await triggerEvent('interactionCreate', press('logs:entry'));
 
             expect(mockLoggerError).toHaveBeenCalledExactlyOnceWith(failure);
+        });
+    });
+
+    // ── Mentions ────────────────────────────────────────────────────────────────
+    describe('mentions', () => {
+        const MENTION = '<@bot-user-id>';
+        const executeReply = vi.fn<any>();
+        const executeLegacy = vi.fn<any>();
+        const thinking = { delete: vi.fn<any>() };
+
+        const buildMessage = (content: string, { fromBot = false, mentioned = ['bot-user-id'] } = {}) => ({
+            author: { bot: fromBot },
+            mentions: { users: new Map(mentioned.map((id) => [id, {}])) },
+            content,
+            reply: vi.fn<any>().mockResolvedValue(thinking),
+        });
+
+        const startWithMentions = (config = {}) =>
+            startBot({
+                owner: 'TestOwner',
+                repo: 'TestRepo',
+                commandBuilder: () => [],
+                handlers: ['messageCreate'],
+                ...config,
+            });
+
+        beforeEach(() => {
+            executeReply.mockResolvedValue({ content: 'a quote' });
+            executeLegacy.mockResolvedValue({ content: 'an answer' });
+            mockBotInstance.commands.set('ping', { execute: vi.fn() });
+            mockBotInstance.commands.set('quote', { executeReply });
+            mockBotInstance.commands.set('chat', { executeLegacy });
+        });
+
+        test('should be off unless the bot lists messageCreate', async () => {
+            await startWithMentions({ handlers: undefined });
+
+            expect(capturedEventHandlers.has('messageCreate')).toBe(false);
+        });
+
+        test.each([
+            ['no other text', `${MENTION} `, executeReply, executeLegacy, 'a quote'],
+            ['text', `${MENTION} hello <@!bot-user-id>`, executeLegacy, executeReply, 'an answer'],
+        ])(
+            'should send a mention with %s to the command that handles it',
+            async (_kind, content, hook, other, answer) => {
+                const message = buildMessage(content);
+                await startWithMentions();
+
+                await triggerEvent('messageCreate', message);
+
+                expect(hook).toHaveBeenCalledExactlyOnceWith(message, mockBotInstance);
+                expect(other).not.toHaveBeenCalled();
+                expect(message.reply.mock.calls).toEqual([
+                    [{ content: 'BongBot is thinking...', allowedMentions: { repliedUser: false } }],
+                    [{ content: answer }],
+                ]);
+                expect(thinking.delete).toHaveBeenCalledTimes(1);
+            }
+        );
+
+        test.each([
+            ['from a bot', { fromBot: true }],
+            ['that mention someone else', { mentioned: ['someone'] }],
+        ])('should ignore messages %s', async (_kind, options) => {
+            const message = buildMessage(MENTION, options);
+            await startWithMentions();
+
+            await triggerEvent('messageCreate', message);
+
+            expect(message.reply).not.toHaveBeenCalled();
+        });
+
+        test('should send the hint if no command handles the mention', async () => {
+            const message = buildMessage(MENTION);
+            mockBotInstance.commands.delete('quote');
+            await startWithMentions({ mentionHint: 'Say something.' });
+
+            await triggerEvent('messageCreate', message);
+
+            expect(message.reply).toHaveBeenCalledExactlyOnceWith('Say something.');
+        });
+
+        test('should not reply if no command handles the mention', async () => {
+            const message = buildMessage(`${MENTION} hello`);
+            mockBotInstance.commands.delete('chat');
+            await startWithMentions();
+
+            await triggerEvent('messageCreate', message);
+
+            expect(message.reply).not.toHaveBeenCalled();
+            expect(mockLoggerError).not.toHaveBeenCalled();
+        });
+
+        const failure = new Error('Unknown Message');
+
+        test.each([
+            ['the command fails', () => executeReply.mockRejectedValueOnce(failure)],
+            ['the "thinking" reply fails', (reply: any) => reply.mockRejectedValueOnce(failure)],
+        ])('should reply with the error if %s', async (_when, fail) => {
+            const message = buildMessage(MENTION);
+            fail(message.reply);
+            await startWithMentions();
+
+            await triggerEvent('messageCreate', message);
+
+            expect(mockBuildUnknownError).toHaveBeenCalledExactlyOnceWith(failure);
+            expect(message.reply).toHaveBeenLastCalledWith(expect.objectContaining({ isError: true }));
+        });
+
+        test('should still send the answer if the "thinking" message is already gone', async () => {
+            const message = buildMessage(MENTION);
+            thinking.delete.mockRejectedValueOnce(failure);
+            await startWithMentions();
+
+            await triggerEvent('messageCreate', message);
+
+            expect(mockLoggerError).toHaveBeenCalledExactlyOnceWith(failure);
+            expect(message.reply).toHaveBeenLastCalledWith({ content: 'a quote' });
+        });
+
+        test('should log an error if the answer cannot be sent', async () => {
+            const message = buildMessage(MENTION);
+            message.reply.mockResolvedValueOnce(thinking).mockRejectedValueOnce(failure);
+            await startWithMentions();
+
+            await triggerEvent('messageCreate', message);
+
+            expect(mockLoggerError).toHaveBeenCalledExactlyOnceWith(failure);
+            expect(message.reply).toHaveBeenCalledTimes(2);
         });
     });
 });
