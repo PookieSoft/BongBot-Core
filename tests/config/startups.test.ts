@@ -230,16 +230,46 @@ describe('startups', () => {
             expect(result).toEqual([{ name: 'ping' }, { name: 'roll' }]);
         });
 
-        test.each([null, undefined, false])('should skip %s, so commands can be included conditionally', (entry) => {
-            const result = commandBuilder(mockBotInstance, [entry as unknown as Command, buildCommand('ping')]);
+        test.each([null, undefined, false] as const)(
+            'should skip %s, so commands can be included conditionally',
+            (entry) => {
+                const result = commandBuilder(mockBotInstance, [entry, buildCommand('ping')]);
 
-            expect(result).toEqual([{ name: 'ping' }]);
+                expect(result).toEqual([{ name: 'ping' }]);
+            }
+        );
+
+        test.each([
+            ['data', { data: undefined }, 'The command at index 1 is missing data.name'],
+            ['a name', { data: new MockSlashCommandBuilder() }, 'The command at index 1 is missing data.name'],
+            ['execute', { execute: undefined }, 'The command "roll" is missing execute'],
+            ['both', { data: undefined, execute: undefined }, 'The command at index 1 is missing data.name, execute'],
+        ])('should reject a command without %s', (_member, overrides, message) => {
+            const commands = [buildCommand('ping'), buildCommand('roll', overrides)];
+
+            expect(() => commandBuilder(mockBotInstance, commands)).toThrow(new Error(message));
         });
 
-        test('should skip a command without data', () => {
-            const commands = [buildCommand('broken', { data: null }), buildCommand('ping')];
+        test('should register a command without a full description', () => {
+            const commands = [buildCommand('ping', { fullDesc: undefined })];
 
             expect(commandBuilder(mockBotInstance, commands)).toEqual([{ name: 'ping' }]);
+        });
+
+        test('should reject two commands with the same name', () => {
+            const commands = [buildCommand('ping'), buildCommand('ping')];
+
+            expect(() => commandBuilder(mockBotInstance, commands)).toThrow('The command "ping" is already registered');
+        });
+
+        test('should reject a command that an earlier call registered', () => {
+            const ping = buildCommand('ping');
+            commandBuilder(mockBotInstance, [ping]);
+
+            expect(() => commandBuilder(mockBotInstance, [buildCommand('ping')])).toThrow(
+                'The command "ping" is already registered'
+            );
+            expect(mockBotInstance.commands.get('ping')).toBe(ping);
         });
 
         test('should return an empty array for an empty commands input', () => {

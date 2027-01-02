@@ -294,12 +294,13 @@ async function deleteDeploymentMessage(bot: ExtendedClient, message: Message): P
  * Registers an array of {@link Command} objects onto a bot and returns the
  * JSON command payload ready to pass to Discord's application command API.
  *
- * Invalid entries (missing `data`) are silently skipped so callers can freely
- * conditionally include commands without guarding the array themselves.
+ * Skips `null`, `undefined` and `false`, so callers can include commands
+ * conditionally without guarding the array themselves.
  *
  * @param bot            The bot instance whose `commands` collection will be populated.
  * @param commandsArray  Commands to register.
  * @returns Array of command payloads suitable for `client.application.commands.set(...)`.
+ * @throws {Error} If a command lacks `data.name` or `execute`, or its name is already registered.
  *
  * @example
  * ```ts
@@ -313,18 +314,28 @@ async function deleteDeploymentMessage(bot: ExtendedClient, message: Message): P
  */
 export function commandBuilder(
     bot: ExtendedClient,
-    commandsArray: Command[]
+    commandsArray: (Command | null | undefined | false)[]
 ): RESTPostAPIChatInputApplicationCommandsJSONBody[] {
     const commands: RESTPostAPIChatInputApplicationCommandsJSONBody[] = [];
-    for (const command of commandsArray) {
-        /** skip invalid commands */
-        if (!command?.data) {
-            continue;
-        }
-        bot.commands!.set(command.data.name, command);
+    for (const [index, command] of commandsArray.entries()) {
+        if (command === null || command === undefined || command === false) continue;
+        assertComplete(command, index);
+        const name = command.data.name;
+        if (bot.commands.has(name)) throw new Error(`The command "${name}" is already registered`);
+        bot.commands.set(name, command);
         commands.push(command.data.toJSON());
     }
     return commands;
+}
+
+/** Types do not cover this, because esbuild and Vitest strip them. */
+function assertComplete({ data, execute }: Partial<Command>, index: number): void {
+    const missing: string[] = [];
+    if (!data?.name) missing.push('data.name');
+    if (typeof execute !== 'function') missing.push('execute');
+    if (missing.length === 0) return;
+    const label = data?.name ? `"${data.name}"` : `at index ${index}`;
+    throw new Error(`The command ${label} is missing ${missing.join(', ')}`);
 }
 
 /** The parts of a discord.js `DiscordAPIError` this file reads. */
