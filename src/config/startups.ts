@@ -1,6 +1,8 @@
 import { GatewayIntentBits, MessageFlags, SlashCommandBuilder } from 'discord.js';
 import type {
+    AutocompleteInteraction,
     Message,
+    MessageReplyOptions,
     InteractionReplyOptions,
     TextBasedChannel,
     Interaction,
@@ -9,7 +11,7 @@ import type {
     MessageComponentInteraction,
     SlashCommandOptionsOnlyBuilder,
     SlashCommandSubcommandsOnlyBuilder,
-    CacheType,
+    RESTPostAPIChatInputApplicationCommandsJSONBody,
 } from 'discord.js';
 import { ExtendedClient } from '../extended_client.js';
 import { validateRequiredConfig } from './index.js';
@@ -27,7 +29,11 @@ const UNKNOWN_MESSAGE = 10008;
 const MISSING_ACCESS = 50001;
 const MISSING_PERMISSIONS = 50013;
 
-type BotEventHandler = (bot: ExtendedClient, additionalFunctions: string[], ...args: any[]) => Promise<void>;
+type BotEventHandler = (
+    bot: ExtendedClient,
+    additionalFunctions: AdditionalFunction[],
+    ...args: any[]
+) => Promise<void>;
 
 const handlerMap: Map<string, BotEventHandler> = new Map([
     ['interactionCreate', async (bot, funcs, interaction) => await interactionCreateHandler(interaction, bot, funcs)],
@@ -93,8 +99,7 @@ export async function startWithHandlers(
 
 /**
  * Starts a BongBot and wires up additional per-command hook functions that run
- * after a command's `execute` completes. Each name in `additionalFunctions`
- * must exist as a method on the command object to be invoked.
+ * after a command's `execute` completes. Commands without the hook are skipped.
  *
  * Internally delegates to {@link startBot}.
  *
@@ -102,14 +107,14 @@ export async function startWithHandlers(
  * @param repo                GitHub repository name the bot runs for.
  * @param commandBuilder      Factory returning the list of slash commands to register.
  * @param additionalFunctions Names of extra post-execute hook functions to invoke
- *                            on each command (e.g. `['trackUsage']`).
+ *                            on each command, e.g. `['setupCollector']`.
  * @returns A logged-in, ready-to-use {@link ExtendedClient}.
  */
 export async function startWithFunctions(
     owner: string,
     repo: string,
     commandBuilder: (bot: ExtendedClient) => Array<ApplicationCommandDataResolvable>,
-    additionalFunctions: string[]
+    additionalFunctions: AdditionalFunction[]
 ): Promise<ExtendedClient> {
     return await startBot({
         owner: owner,
@@ -181,7 +186,7 @@ export async function startBot(config: BotStartConfig): Promise<ExtendedClient> 
 async function interactionCreateHandler(
     interaction: Interaction,
     bot: ExtendedClient,
-    additionalFunctions: string[]
+    additionalFunctions: AdditionalFunction[]
 ): Promise<void> {
     if (interaction.isMessageComponent()) {
         await bot.commands.get(interaction.customId.split(':')[0])?.executeComponent?.(interaction, bot);
@@ -192,24 +197,22 @@ async function interactionCreateHandler(
     }
 
     try {
-        const command = bot.commands!.get(interaction.commandName);
+        const command = bot.commands.get(interaction.commandName);
         if (!command) return;
-        await interaction.deferReply({ flags: command.msgFlag || MessageFlags.Loading });
-        const response = await command.execute(interaction, bot);
-        if (response?.isError === true && interaction.replied) {
+        await interaction.deferReply({ flags: (command.msgFlag || MessageFlags.Loading) as MessageFlags.Ephemeral });
+        const response = await command.execute(interaction as ChatInputCommandInteraction, bot);
+        if (typeof response === 'object' && response.isError && interaction.replied) {
             await interaction.deleteReply();
         }
         const message = await interaction.followUp(response);
         for (const funcName of additionalFunctions) {
-            if (command && typeof (command as any)[funcName] === 'function') {
-                await (command as any)[funcName](interaction, message);
-            }
+            await command[funcName]?.(interaction as ChatInputCommandInteraction, message);
         }
     } catch (error) {
         if (interaction.replied) {
             await interaction.deleteReply();
         }
-        await interaction.followUp((await buildUnknownError(error)) as InteractionReplyOptions);
+        await interaction.followUp(await buildUnknownError(error));
     }
 }
 
@@ -309,8 +312,11 @@ async function deleteDeploymentMessage(bot: ExtendedClient, message: Message): P
  * );
  * ```
  */
-export function commandBuilder(bot: ExtendedClient, commandsArray: (Command | null | undefined | false)[]): Array<any> {
-    const commands: Array<any> = [];
+export function commandBuilder(
+    bot: ExtendedClient,
+    commandsArray: (Command | null | undefined | false)[]
+): RESTPostAPIChatInputApplicationCommandsJSONBody[] {
+    const commands: RESTPostAPIChatInputApplicationCommandsJSONBody[] = [];
     for (const [index, command] of commandsArray.entries()) {
         if (command === null || command === undefined || command === false) continue;
         assertComplete(command, index);
@@ -337,6 +343,9 @@ interface DiscordError extends Error {
     code?: number | string;
 }
 
+/** The command hooks that can run after `execute`. */
+type AdditionalFunction = 'setupCollector';
+
 /**
  * Options accepted by {@link startBot}.
  */
@@ -348,30 +357,46 @@ export interface BotStartConfig {
     /** Factory that receives the constructed client and returns the slash commands to register. */
     commandBuilder: (bot: ExtendedClient) => Array<ApplicationCommandDataResolvable>;
     /** Optional list of post-execute hook method names to invoke on each command. */
-    additionalFunctions?: string[];
+    additionalFunctions?: AdditionalFunction[];
     /** Discord.js event names to enable. Defaults to `['interactionCreate']`. */
     handlers?: string[];
 }
 
+/** What `execute` returns. Passed to `interaction.followUp(...)`. */
+export type CommandResponse = string | (InteractionReplyOptions & { isError?: boolean });
+
 /**
- * Shape of a slash command module registered with the bot.
- *
- * Extra properties are allowed so individual commands can expose hook functions
- * such as analytics trackers, which are then invoked via `additionalFunctions`.
+ * What `executeReply` and `executeLegacy` return. Passed to `message.reply(...)`. Discord only allows the ephemeral
+ * flag on interactions, but the error builders set it, so it is accepted here.
  */
+export type MentionResponse =
+    | string
+    | (Omit<MessageReplyOptions, 'flags'> & {
+          flags?: MessageReplyOptions['flags'] | MessageFlags.Ephemeral;
+          isError?: boolean;
+      });
+
+/** Shape of a slash command module registered with the bot. */
 export interface Command {
     /** The slash command definition as built with discord.js builders. */
     data: SlashCommandBuilder | SlashCommandOptionsOnlyBuilder | SlashCommandSubcommandsOnlyBuilder;
-    /**
-     * Called when a user invokes this command. Returned value is forwarded to
-     * `interaction.followUp(...)`.
-     */
-    execute(interaction: ChatInputCommandInteraction<CacheType>, client: any): Promise<any>;
+    /** What the help command shows. */
+    fullDesc?: { description: string; options: { name: string; description: string }[] };
+    /** Set this to make the reply visible only to the user who ran the command. */
+    msgFlag?: MessageFlags.Ephemeral;
+    /** Called when a user invokes this command. */
+    execute(interaction: ChatInputCommandInteraction, client: ExtendedClient): Promise<CommandResponse>;
     /**
      * Called when a user presses a button or uses a menu whose custom ID starts with this command's name
      * and a colon, e.g. `logs:entry`. Leave it out if the command collects its own components.
      */
-    executeComponent?(interaction: MessageComponentInteraction, client: any): Promise<void>;
-    /** Arbitrary hook functions referenced by `additionalFunctions` in {@link BotStartConfig}. */
-    [key: string]: any;
+    executeComponent?(interaction: MessageComponentInteraction, client: ExtendedClient): Promise<void>;
+    /** Suggests values while a user types an option. */
+    autocomplete?(interaction: AutocompleteInteraction): Promise<void>;
+    /** Called with the sent reply if the bot lists `setupCollector` in `additionalFunctions`. */
+    setupCollector?(interaction: ChatInputCommandInteraction, message: Message): Promise<void> | void;
+    /** Answers a mention of the bot that has no other text. */
+    executeReply?(message: Message, client: ExtendedClient): Promise<MentionResponse>;
+    /** Answers a mention of the bot that has text. */
+    executeLegacy?(message: Message, client: ExtendedClient): Promise<MentionResponse>;
 }

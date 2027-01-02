@@ -49,7 +49,7 @@ async function buildErrorHelper(error: any, errorMessage: string) {
     return {
         embeds: [embed.toJSON()],
         files: returnEmbed.files,
-        flags: MessageFlags.Ephemeral,
+        flags: MessageFlags.Ephemeral as const,
         isError: true,
     };
 }

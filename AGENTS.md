@@ -113,9 +113,14 @@ npx prettier --check .
 The `Command` interface in `startups.ts` defines what consumer commands export:
 
 - `data`: SlashCommandBuilder definition
-- `execute(interaction, bot)`: Main handler for slash commands
-- `fullDesc`: Object with `description` and `options` for the help command
+- `fullDesc` (optional): Object with `description` and `options` for the help command
+- `execute(interaction, bot)`: Main handler for slash commands. Returns a `CommandResponse`
+- `msgFlag` (optional): `MessageFlags.Ephemeral`, to show the reply only to the user who ran the command
 - `executeComponent(interaction, bot)` (optional): Handles buttons and menus whose custom ID starts with the command's name and a colon
+- `autocomplete(interaction)` (optional): Suggests values while a user types an option
+- `setupCollector(interaction, message)` (optional): Runs after the reply is sent, if the bot lists `setupCollector` in `additionalFunctions`
+- `executeReply(message, bot)` (optional): Answers a mention with no other text. Returns a `MentionResponse`
+- `executeLegacy(message, bot)` (optional): Answers a mention with text. Returns a `MentionResponse`
 
 ### Testing Setup
 

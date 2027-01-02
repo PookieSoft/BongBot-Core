@@ -2,7 +2,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { EmbedBuilder, AttachmentBuilder } from 'discord.js';
-import type { ExtendedClient } from './interfaces.js';
+import type { ExtendedClient } from '../extended_client.js';
 import randomFile from './random_file.js';
 
 /** The bot's own images come first, then the ones beside this code in a bundle, or one folder up in Core's own build. */

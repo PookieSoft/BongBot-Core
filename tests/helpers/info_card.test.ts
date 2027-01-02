@@ -1,7 +1,8 @@
 import { vi, describe, test, expect, beforeEach, afterEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { setupStandardTestEnvironment, server } from '../utils/testSetup.js';
-import type { ExtendedClient, GithubInfo } from '../../src/helpers/interfaces.js';
+import type { ExtendedClient } from '../../src/extended_client.js';
+import type { GithubInfo } from '../../src/helpers/interfaces.js';
 
 // Setup MSW server and standard test cleanup
 setupStandardTestEnvironment();
